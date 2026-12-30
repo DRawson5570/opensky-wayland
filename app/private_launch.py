@@ -8,7 +8,7 @@ import secrets
 import stat
 
 SIZE = (1440, 810)
-NAMES = ("OpenSky",)
+NAMES = ("OpenSky", "Hermes")
 HERE = Path(__file__).resolve().parent
 BASE = Path.home() / ".local/share/opensky-desktops"
 WM = Path("/usr") if Path("/usr/bin/openbox").is_file() else BASE / "openbox/usr"

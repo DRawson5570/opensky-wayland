@@ -14,6 +14,14 @@ A private desktop separates display input and clipboard. It is not a virtual mac
 
 Requiring the viewer gates new model input. It does not stop running commands or independent agent activity. Stop the task and end the desktop when you finish. Avoid sensitive data in the guest. Shared and private desktop sessions and pairings have no automatic time or idle limit by default. Choose session and inactivity limits from Settings. End them explicitly after use. Closing the app ends its private desktops.
 
+## Telegram and Hermes
+
+The optional Telegram panel shares only its own private display. It contacts the local gateway or the SSH alias selected by the desktop owner. Check that destination, the sender ID suffix and the pairing code in a direct message you initiated. The gateway and model provider can receive text and screenshots, including in Observe mode. Keep sensitive content off the display.
+
+The relay accepts the current user service's gateway process over a private Unix socket. The plugin binds the request to the Telegram user, chat, topic and Hermes session using gateway context. This assumes a trusted gateway, plugins and user account. A compromised gateway or other tools acting as your user can act independently of the panel.
+
+Minimizing Watch pauses new input. Closing Watch or disconnecting revokes the pairing. Use the **OpenSky Telegram** panel to stop its desktop independently of the main OpenSky app. Neither disconnecting nor closing Watch cancels programs already running. Save work and choose **Stop desktop** when done.
+
 ## Stop and recovery
 
 Restore the window and press **Stop** or **Escape**, or end sharing from GNOME's panel. The launcher also has a Stop action. Cancellation prevents subsequent input. An already submitted network request can still complete. Stopping cannot reverse earlier actions. Review anything changed by an interrupted task before resuming.

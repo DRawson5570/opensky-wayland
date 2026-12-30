@@ -122,6 +122,36 @@ Choose **Local agent**, select a mode and monitor, and click **Pair local agent*
 
 A pairing lasts one task. A pairing stays open until the agent exits, disconnects, reaches a configured limit or you stop it. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
 
+## Optional Telegram pairing with Hermes
+
+Use **OpenSky Telegram** to give a Hermes agent in one Telegram direct message access to a separate private desktop. You choose the apps, file access, network access and control mode. The viewer must stay visible. This panel runs independently of the main OpenSky window. See the [security notes](SECURITY.md#telegram-and-hermes) before pairing.
+
+### Set up the gateway
+
+Install OpenSky and the [private desktop dependencies](#private-desktop-settings) on the desktop computer. The gateway needs Linux with Python 3.9 or later, pidfd support and a working Telegram integration running as the user service `hermes-gateway.service`. This integration uses the default Hermes home and the gateway process must run the tool itself.
+
+On the gateway machine, from this checkout, install the optional plugin and [agent skill](hermes_opensky/SKILL.md) as the gateway user.
+
+```bash
+plugin="$HOME/.hermes/plugins/opensky-telegram"
+skill="$HOME/.hermes/skills/linux/opensky"
+install -d -m 700 "$plugin" "$skill"
+install -m 600 hermes_opensky/{plugin.yaml,__init__.py,relay.py} "$plugin/"
+install -m 600 hermes_opensky/SKILL.md "$skill/"
+```
+
+Add `opensky-telegram` to the existing `plugins.enabled` list in `~/.hermes/config.yaml`. Keep the other entries. If you restrict Telegram toolsets, include `opensky_telegram`. Restart the gateway when idle. To check compatibility, run `hermes_opensky/check.py` in a separate process using your Hermes Python environment with the Hermes source directory on `PYTHONPATH`. The check uses synthetic session data. It verifies tool discovery and direct-message identity without sending chat messages.
+
+OpenSky uses the local account by default. For a remote gateway, configure a trusted SSH host alias with noninteractive login and a verified host key. On the desktop computer, put just the alias on one line in `~/.config/opensky-wayland/hermes-host`. Use SSH configuration for the username, port and key. Remove the file to return to local mode. The app starts the relay when connecting. No inbound network port is needed.
+
+### Pair and change modes
+
+1. Open **OpenSky Telegram** or run `~/.local/bin/opensky-wayland-telegram`. Choose **Desktop settings…**, **Notes only**, then **Start & watch**. Confirm the destination next to **Ready**.
+2. In a direct message, ask Hermes to use the opensky skill and request pairing with `opensky_desktop` and action `start`. Match the six digits with the panel and check the sender ID suffix. Decline unexpected requests. Codes expire after two minutes.
+3. Choose **Control mode** on the code screen. Each pairing starts in **Review**, which asks **Allow once** for individual actions. For supervised input without repeated prompts, select **Auto** and click **Allow session · Auto**. Confirm the header shows **Telegram connected · Auto**. Tell Hermes to check status and continue.
+4. Use **Disconnect** or press **Escape** in the pairing panel to revoke access. To change modes, click **Connect Telegram** and request a fresh code. Your apps stay open. A new Hermes session also needs a new pairing.
+5. Save work before choosing **Stop desktop**. Files saved to the default private folder persist under `~/.local/share/opensky-desktops/profiles/Hermes/Hermes/Files`. Temporary files disappear when the desktop ends.
+
 ## Optional voice input
 
 For local English dictation, install faster-whisper in a separate environment and cache its `base.en` model. Set `OPENSKY_VOICE_PYTHON` to that environment's absolute Python executable, then launch the app from the same environment. Recording uses `pw-record`. Click the microphone, speak, then click **Transcribe**. Check the editable text before submitting.

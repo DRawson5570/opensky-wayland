@@ -31,16 +31,17 @@ bin="$HOME/.local/bin"
 apps="$HOME/.local/share/applications"
 config="$HOME/.config/opensky-wayland"
 mkdir -p "$base" "$bin" "$apps" "$config"
-for name in actions agent bridge desktop ink memory models monitors overlay opensky voice workspace private_exec private_launch private_settings private_view private_worker preferences preferences_ui pixel_grid; do
+for name in actions agent bridge desktop ink memory models monitors overlay opensky voice workspace private_exec private_launch private_settings private_view private_worker preferences preferences_ui pixel_grid telegram_panel telegram_desktop; do
     install -m 600 "app/$name.py" "$base/$name.py"
 done
 install -m 600 app/{rc.xml,icon.svg,style.css,models.example.json} skills/opensky-wayland/SKILL.md "$base/"
 if [[ ! -e "$config/models.json" ]]; then
     install -m 600 app/models.example.json "$config/models.json"
 fi
-for name in opensky agent; do
+for name in opensky agent telegram_panel; do
     filename=opensky-wayland
     if [[ "$name" == agent ]]; then filename=opensky-wayland-agent; fi
+    if [[ "$name" == telegram_panel ]]; then filename=opensky-wayland-telegram; fi
     cat > "$bin/$filename" <<END
 #!/bin/sh
 exec /usr/bin/python3 -EsB "\$HOME/.local/share/opensky-wayland/$name.py" "\$@"
@@ -64,4 +65,17 @@ Name=Stop desktop control
 Exec=/usr/bin/gapplication action io.github.DRawson5570.OpenSkyWayland stop
 END
 desktop-file-validate "$file"
+telegram="$apps/io.github.DRawson5570.OpenSkyWayland.Hermes.desktop"
+cat > "$telegram" <<END
+[Desktop Entry]
+Type=Application
+Name=OpenSky Telegram
+Comment=Supervise a private desktop for a Hermes Telegram conversation
+Exec="$bin/opensky-wayland-telegram"
+Icon=$base/icon.svg
+Terminal=false
+Categories=Utility;GTK;
+Keywords=Hermes;Telegram;OpenSky;
+END
+desktop-file-validate "$telegram"
 printf 'Installed %s\nConfigure %s and launch OpenSky Wayland from the application menu.\n' "$bin/opensky-wayland" "$config/models.json"
