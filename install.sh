@@ -31,10 +31,10 @@ bin="$HOME/.local/bin"
 apps="$HOME/.local/share/applications"
 config="$HOME/.config/opensky-wayland"
 mkdir -p "$base" "$bin" "$apps" "$config"
-for name in actions agent bridge desktop ink memory models monitors overlay opensky voice; do
+for name in actions agent bridge desktop ink memory models monitors overlay opensky voice workspace private_exec private_launch private_settings private_view private_worker; do
     install -m 600 "app/$name.py" "$base/$name.py"
 done
-install -m 600 app/{icon.svg,style.css,models.example.json} skills/opensky-wayland/SKILL.md "$base/"
+install -m 600 app/{rc.xml,icon.svg,style.css,models.example.json} skills/opensky-wayland/SKILL.md "$base/"
 if [[ ! -e "$config/models.json" ]]; then
     install -m 600 app/models.example.json "$config/models.json"
 fi

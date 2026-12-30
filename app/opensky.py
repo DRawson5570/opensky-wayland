@@ -2,6 +2,10 @@
 """OpenSky Wayland — a GNOME palette for vision models and local agents."""
 
 import json
+import hashlib
+import private_settings
+import workspace
+from private_view import Viewer
 import os
 import signal
 import sys
@@ -48,7 +52,8 @@ def label(text="", style=""):
 
 def row(*parts, vertical=False, space=10):
     box = Gtk.Box(
-        orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=space
+        orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,
+        spacing=space,
     )
     for part in parts:
         box.append(part)
@@ -77,7 +82,9 @@ def scroll(child, height):
 
 class Palette(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="OpenSky Wayland", default_width=530, resizable=False)
+        super().__init__(
+            application=app, title="OpenSky Wayland", default_width=530, resizable=False
+        )
         self.set_icon_name(APP_ID)
         self.connect("close-request", self.on_close)
         self.cancel = self.recording = self.approval = None
@@ -105,11 +112,15 @@ class Palette(Gtk.ApplicationWindow):
         tabs.add_css_class("tabs")
         self.picker = Gtk.DropDown(hexpand=True)
         self.picker.connect("notify::selected", lambda *_: self.can_start())
-        self.refresh_button = button("Refresh connections", self.refresh, icon="view-refresh-symbolic")
+        self.refresh_button = button(
+            "Refresh connections", self.refresh, icon="view-refresh-symbolic"
+        )
         self.task = Gtk.Entry(placeholder_text="What should I do on your screen?", hexpand=True)
         self.task.connect("changed", lambda *_: self.can_start())
         self.task.connect("activate", lambda *_: self.start() if self.go.get_sensitive() else None)
-        self.mic = button("Dictate a task locally", self.dictate, icon="audio-input-microphone-symbolic")
+        self.mic = button(
+            "Dictate a task locally", self.dictate, icon="audio-input-microphone-symbolic"
+        )
         self.input = row(self.task, self.mic)
         self.mic.set_visible(bool(os.environ.get("OPENSKY_VOICE_PYTHON")))
         self.input.add_css_class("prompt")
@@ -128,10 +139,18 @@ class Palette(Gtk.ApplicationWindow):
         self.scope = Gtk.DropDown.new_from_strings(SCOPES)
         self.scope.set_tooltip_text("Which monitor to use. Shared includes all approved monitors.")
         self.remember = Gtk.CheckButton(label="Remember GNOME sharing", active=self.access.enabled)
-        self.remember.set_tooltip_text("Reuse the portal approval. Uncheck to discard saved choices.")
+        self.remember.set_tooltip_text(
+            "Reuse the portal approval. Uncheck to discard saved choices."
+        )
         self.remember.connect("toggled", lambda b: self.access.enable(b.get_active()))
         self.route_row = row(self.picker, self.refresh_button)
         self.settings = button("Edit endpoints", self.edit_config)
+        self.room = self.viewer = None
+        self.create_room = button("Private desktop settings", self.configure)
+        self.watch = button("Watch", self.show_view)
+        self.end = button("End private desktop", self.end_room)
+        self.screen = row(self.create_room, self.watch, self.end)
+        self.live_watch = button("Watch private desktop", self.show_view)
         self.config = row(
             tabs,
             self.route_row,
@@ -140,6 +159,7 @@ class Palette(Gtk.ApplicationWindow):
             self.guide,
             row(self.policy, self.note),
             row(Gtk.Label(label="Monitor"), self.scope, self.remember),
+            self.screen,
             self.go,
             self.settings,
             vertical=True,
@@ -161,11 +181,14 @@ class Palette(Gtk.ApplicationWindow):
         self.approve = button("Allow once", self.allow, "primary")
         self.review_area = row(self.preview, scroll(self.detail, 110), self.approve, vertical=True)
         self.connect_button = button("Allow this agent", self.accept_pair, "primary")
-        self.hint = label("Restore OpenSky Wayland to stop, or end sharing from the GNOME panel.", "muted")
+        self.hint = label(
+            "Restore OpenSky Wayland to stop, or end sharing from the GNOME panel.", "muted"
+        )
         self.stop_button = button("Stop", self.stop, "stop")
         self.live = row(
             row(self.spinner, self.progress, self.stop_button),
             self.hint,
+            self.live_watch,
             self.connect_button,
             self.review_area,
             vertical=True,
@@ -178,11 +201,68 @@ class Palette(Gtk.ApplicationWindow):
         self.refresh()
         self.task.grab_focus()
 
+    def configure(self):
+        if self.chat:
+            key = "Agent"
+        else:
+            route = self.targets[self.picker.get_selected()]
+            key = hashlib.sha256(
+                json.dumps([route.base_url, route.model, route.name]).encode()
+            ).hexdigest()[:24]
+        self.dialog = private_settings.Settings(self, "OpenSky", self.room_ready, key)
+        self.dialog.present()
+
+    def room_ready(self, room):
+        self.room = room
+        self.can_start()
+        self.show_view()
+
+    def show_view(self):
+        if not self.room or self.room.closed:
+            self.report("Desktop ended. Select End private desktop to return to normal sharing.")
+            return
+        if not self.viewer:
+            self.viewer = Viewer(
+                "OpenSky", self.room.generation, lambda _: setattr(self, "viewer", None)
+            )
+        self.viewer.unminimize()
+        self.viewer.present()
+
+    def end_room(self):
+        if self.room and not self.room.closed:
+            confirm = Gtk.MessageDialog(
+                transient_for=self,
+                modal=True,
+                text="Close the private desktop and its applications?",
+                secondary_text="Any unsaved work will be lost.",
+                buttons=Gtk.ButtonsType.OK_CANCEL,
+            )
+
+            def choice(dialog, result):
+                dialog.destroy()
+                if result == Gtk.ResponseType.OK:
+                    self.close_room()
+
+            confirm.connect("response", choice)
+            confirm.present()
+        else:
+            self.close_room()
+
+    def close_room(self):
+        if self.viewer:
+            self.viewer.close()
+        if self.room:
+            self.room.close()
+        self.room = None
+        self.can_start()
+
     def edit_config(self):
         try:
             Gio.AppInfo.launch_default_for_uri(models.CONFIG.as_uri(), None)
         except GLib.Error:
-            self.report("Open ~/.config/opensky-wayland/models.json in a text editor, then refresh.")
+            self.report(
+                "Open ~/.config/opensky-wayland/models.json in a text editor, then refresh."
+            )
 
     def switch(self, tab):
         self.chat = tab.get_active()
@@ -199,7 +279,30 @@ class Palette(Gtk.ApplicationWindow):
             self.destination.set_text("Screens go to " + self.targets[i].base_url)
         else:
             self.destination.set_text("")
-        self.go.set_sensitive(self.chat or (valid and bool(self.task.get_text().strip())))
+        private = self.room is not None
+        self.create_room.set_visible(not private)
+        self.create_room.set_sensitive(self.chat or valid)
+        self.watch.set_visible(private)
+        self.end.set_visible(private)
+        for widget in (
+            self.picker,
+            self.prompt_tab,
+            self.chat_tab,
+            self.refresh_button,
+            self.settings,
+            self.scope,
+            self.remember,
+        ):
+            widget.set_sensitive(not private)
+        self.go.set_label(
+            ("Pair in private desktop" if self.chat else "Run in private desktop")
+            if private
+            else ("Pair local agent" if self.chat else "Share screen & run")
+        )
+        self.go.set_sensitive(
+            (self.chat or (valid and bool(self.task.get_text().strip())))
+            and (not private or not self.room.closed)
+        )
 
     def report(self, msg):
         self.message.set_text(msg)
@@ -239,6 +342,7 @@ class Palette(Gtk.ApplicationWindow):
         self.report("")
         self.cancel = threading.Event()
         self.config.set_visible(False)
+        self.live_watch.set_visible(False)
         self.review_area.set_visible(False)
         self.connect_button.set_visible(False)
         self.progress.set_text(text)
@@ -253,6 +357,13 @@ class Palette(Gtk.ApplicationWindow):
         target = None if self.chat else self.targets[self.picker.get_selected()]
         mode = MODES[self.policy.get_selected()]
         task = "" if self.chat else self.task.get_text().strip()
+        if self.room:
+            self.begin(f"{target or 'Agent'}  ·  {mode}  ·  Private desktop")
+            self.hint.set_text("Private desktop. Use Watch to resume supervised input.")
+            self.live_watch.set_visible(True)
+            self.ink = None
+            background(self.work, self.cancel, target, mode, task, "Private", [])
+            return
         scope = SCOPES[self.scope.get_selected()]
         self.begin(f"{target or 'Agent'}  ·  {mode}  ·  {scope}")
         self.ink = ink.Layer(lambda: GLib.idle_add(self.update_ink))
@@ -273,12 +384,19 @@ class Palette(Gtk.ApplicationWindow):
         completed = False
         result = "Stopped."
         try:
-            desk = desktop.Desktop(stop)
+            if scope == "Private":
+                desk = workspace.Display(self.room, stop)
+                self.ink = workspace.Layer(desk)
+            else:
+                desk = desktop.Desktop(stop)
 
             def update(msg):
                 GLib.idle_add(self.progress.set_text, msg)
 
             def share():
+                if scope == "Private":
+                    desk.check()
+                    return
                 desk.open(
                     mode in ("Observe", "Annotate"), self.parent_handle, self.access, scope, layout
                 )
@@ -310,7 +428,7 @@ class Palette(Gtk.ApplicationWindow):
                 if desk:
                     desk.close()
             finally:
-                if stop.is_set() or not completed:
+                if self.ink and (stop.is_set() or not completed):
                     self.ink.clear()
                 GLib.idle_add(self.finish, "Sharing stopped." if stop.is_set() else result)
 
@@ -328,7 +446,9 @@ class Palette(Gtk.ApplicationWindow):
 
     def waiting(self):
         self.progress.set_text("Waiting for the local agent")
-        self.hint.set_text("Run opensky-wayland-agent start from the agent process within two minutes.")
+        self.hint.set_text(
+            "Run opensky-wayland-agent start from the agent process within two minutes."
+        )
 
     def request_pair(self, peer, accepted, mode, scope):
         self.pair_event = accepted
@@ -381,7 +501,9 @@ class Palette(Gtk.ApplicationWindow):
         self.begin("Listening…")
         self.ink = None
         self.recording = threading.Event()
-        self.hint.set_text("Speak for up to one minute. You can edit the transcript before sharing.")
+        self.hint.set_text(
+            "Speak for up to one minute. You can edit the transcript before sharing."
+        )
         self.stop_button.set_label("Transcribe")
         background(self.listen, self.recording, self.cancel)
 
@@ -424,6 +546,7 @@ class Palette(Gtk.ApplicationWindow):
         self.live.set_visible(False)
         self.config.set_visible(True)
         self.policy.set_selected(0)
+        self.can_start()
         self.report(text)
         if self.closing:
             self.destroy()
@@ -438,6 +561,8 @@ class Palette(Gtk.ApplicationWindow):
 
     def on_close(self, *_):
         self.closing = True
+        if self.room:
+            self.close_room()
         self.clear_ink()
         if self.cancel:
             self.cancel.set()

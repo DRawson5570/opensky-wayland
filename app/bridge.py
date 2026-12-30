@@ -97,6 +97,8 @@ def dispatch(c, request):
             "actions": c.count,
             "observed": c.frame is not None,
             "monitor": c.desktop.scope,
+            **({"desktop":"Private","network":c.desktop.network,"workspace":c.desktop.workspace}
+               if getattr(c.desktop,"private",False) else {}),
             "marks": list(c.layer.marks) if c.layer else [],
         }
     if op in ink.OPS:

@@ -21,3 +21,6 @@ window.background, .heading, .body { background: #f5f6fa; color: #1a2342; }
 .body .stop:hover { background: #992030; }
 .body .strong { font-size: 15px; font-weight: 700; }
 .body .message { background: #e6eafa; border-radius: 10px; color: #243363; padding: 13px; }
+window.private-view { background: #101420; }
+.private-view .view-message { color: #e7ecfa; padding: 18px; }
+.private-view .view-badge { background: #def4eb; color: #145641; border-radius: 12px; padding: 4px 10px; font-size: 12px; font-weight: 700; }

@@ -8,6 +8,12 @@ Start with **Observe** and an empty workspace. Close sensitive documents, hide n
 - **Local agent** shares images and OCR with the paired process and its descendants. The agent's own provider and tools may see that data. Pair only a process you recognize. Do not select a long-lived terminal server or session manager. The CLI accepts text on standard input with `type -` to avoid putting it in command arguments.
 - **Remember GNOME sharing** is off initially. Turning it on asks GNOME to reuse the screen choice. Screen-only and remote-control grants are separate. Uncheck the box to discard the app's local restore data. A portal grant does not pair an agent. No agent connection or new model task starts on login.
 
+## Private desktop permissions
+
+A private desktop separates display input and clipboard. It is not a virtual machine. Review the [permission details](README.md#private-desktop-settings) before sharing. The default has a private home and network namespace. Shared directories are writable. Full desktop with home access lets programs read or modify your account data. Enabling networking exposes the host network and local services. Single and selected app modes limit program execution but cannot guarantee isolation from the features of an allowed application. The model may retain screenshots or relay data independently of the desktop network setting.
+
+Requiring the viewer gates new model input. It does not stop running commands or independent agent activity. Stop the task and end the desktop when you finish. Avoid sensitive data in the guest. Private sessions close after eight hours.
+
 ## Stop and recovery
 
 Restore the window and press **Stop** or **Escape**, or end sharing from GNOME's panel. The launcher also has a Stop action. Cancellation prevents subsequent input. An already submitted network request can still complete. Stopping cannot reverse earlier actions. Review anything changed by an interrupted task before resuming.

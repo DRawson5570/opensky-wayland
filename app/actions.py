@@ -142,6 +142,8 @@ class Controller:
 
     def observe(self):
         self.frame = self.desktop.capture()
+        if getattr(self.desktop, "private", False):
+            self.desktop.observed()
         self.when = time.monotonic()
         return self.frame
 

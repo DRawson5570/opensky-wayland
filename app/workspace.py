@@ -1,0 +1,222 @@
+"""Session-scoped desktop worker. No inbound ports or control sockets."""
+
+import base64
+import fcntl
+import io
+import json
+import os
+import secrets
+import select
+import subprocess
+import threading
+import time
+from pathlib import Path
+from PIL import Image
+import private_launch as launch
+
+ACTIVE = {}
+MAX_AGE = 8 * 3600
+
+
+class Session:
+    def __init__(self, name, profile, *, root=launch.BASE, wm=launch.WM):
+        self.name = name
+        self.profile = launch.validate(profile)
+        self.generation = secrets.token_hex(12)
+        self.lock = threading.RLock()
+        self.bound = threading.Lock()
+        self.closed = False
+        self.epoch = 0
+        self.last_frame = 0
+        self.process = self.lease = None
+        self.timer = None
+        self.home = profile["files"] == "home"
+        self.network = profile["network"]
+        self.workspace = str(Path.home()) if self.home else "/home/crew/Files"
+        self.directory = root / name
+        cmd = launch.build(name, root, wm, settings=profile)
+        try:
+            self.lease = (self.directory / "route.lock").open("a")
+            try:
+                fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError("End the current desktop connection first.")
+            (self.directory / "private").touch(mode=0o600)
+            self.process = subprocess.Popen(
+                cmd, stdin=-1, stdout=-1, stderr=subprocess.DEVNULL, env={}, start_new_session=True
+            )
+            if not self.exchange(None).get("ready"):
+                raise RuntimeError("Desktop setup failed.")
+            self.timer = threading.Timer(MAX_AGE, self.close)
+            self.timer.daemon = True
+            self.timer.start()
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            if self.timer:
+                self.timer.cancel()
+            if self.process:
+                self.process.stdin.close()
+                try:
+                    self.process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=3)
+                self.process.stdout.close()
+            if self.lease:
+                self.lease.close()
+            if ACTIVE.get(self.name) is self:
+                ACTIVE.pop(self.name, None)
+
+    def exchange(self, cmd):
+        with self.lock:
+            if self.closed:
+                raise RuntimeError("Desktop ended.")
+            try:
+                p = self.process
+                if cmd is not None:
+                    p.stdin.write(json.dumps(cmd).encode() + b"\n")
+                    p.stdin.flush()
+                if not select.select([p.stdout], [], [], 12)[0]:
+                    raise TimeoutError()
+                reply = json.loads(p.stdout.readline(12 << 20))
+            except (OSError, ValueError) as exc:
+                self.close()
+                raise RuntimeError(
+                    "Desktop disconnected. Check the installed desktop packages."
+                ) from exc
+            if "error" in reply:
+                raise ValueError("Action unavailable in this desktop profile.")
+            return reply
+
+    def watching(self):
+        if self.closed:
+            return False
+        return not self.profile["viewer"] or (
+            self.last_frame and time.monotonic() - self.last_frame < 2
+        )
+
+    def visible(self, seen):
+        if not self.profile["viewer"]:
+            return
+        if not seen or not self.watching():
+            self.epoch += 1
+        self.last_frame = time.monotonic() if seen else 0
+
+    def frame(self):
+        if self.closed:
+            return None
+        return base64.b64decode(self.exchange({"op": "watch"})["image"], validate=True)
+
+    def snapshot(self):
+        return dict(
+            name=self.name,
+            state="live",
+            private=True,
+            modelConnected=self.bound.locked(),
+            generation=self.generation,
+            local=True,
+            supervised=self.profile["viewer"],
+        )
+
+
+class Display:
+    scope = "Private"
+    private = True
+    requires_focus = False
+
+    def __init__(self, session, stop, compact=False):
+        self.session = session
+        self.stop = stop
+        self.network = session.network
+        self.workspace = session.workspace
+        self.compact = compact
+        self.last = self.seen = None
+        self.sizes = []
+        self.closed = False
+        if session.closed or not session.bound.acquire(False):
+            raise RuntimeError("Desktop unavailable or occupied.")
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            self.session.bound.release()
+
+    def select(self, scope):
+        raise ValueError("One private screen is available.")
+
+    def check(self):
+        if self.stop.is_set():
+            raise InterruptedError("Stopped")
+        if self.closed or self.session.closed:
+            raise RuntimeError("Desktop ended.")
+
+    def pause(self, seconds):
+        self.stop.wait(seconds)
+        self.check()
+
+    def capture(self):
+        while True:
+            self.check()
+            if self.session.watching():
+                break
+            self.stop.wait(0.2)
+        self.epoch = self.session.epoch
+        image = self.session.exchange(dict(op="capture"))["image"]
+        with Image.open(io.BytesIO(base64.b64decode(image, validate=True))) as im:
+            if im.size != launch.SIZE:
+                raise RuntimeError("Unexpected display size.")
+            self.last = im.convert("RGB")
+        frame = self.last
+        self.sizes = [frame.size]
+        return frame
+
+    def observed(self):
+        self.seen = self.epoch
+
+    def submit(self, cmd):
+        with self.session.lock:
+            self.check()
+            if not self.session.watching() or self.seen != self.session.epoch:
+                raise ValueError("Viewer paused or changed. Request a fresh view.")
+            return self.session.exchange(cmd)
+
+    def perform(self, action, size):
+        if not self.sizes or self.sizes[0] != size:
+            raise ValueError("Request a fresh view.")
+        native = dict(action)
+        for axis, dim in (("x", 0), ("y", 1)):
+            for k in (axis, "to_" + axis):
+                if k in native:
+                    native[k] = int((native[k] + 0.5) * launch.SIZE[dim] / size[dim])
+        self.submit(native)
+
+
+class Layer:
+    def __init__(self, display):
+        self.display = display
+        self.marks = []
+
+    def clear(self):
+        if self.marks and not self.display.session.closed:
+            try:
+                self.display.session.exchange({"op": "reset"})
+            except (ValueError, RuntimeError):
+                pass
+        self.marks = []
+
+    def apply(self, a, desktop):
+        if a["op"] == "clear":
+            self.clear()
+            return "Cleared"
+        result = desktop.submit(
+            dict(op="ink", shape=a, size=desktop.sizes[0] if desktop.sizes else launch.SIZE)
+        )
+        self.marks = result["marks"]
+        return "Updated"

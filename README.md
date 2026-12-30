@@ -25,6 +25,26 @@ Run the installer as your desktop user. It checks Ubuntu packages and uses sudo 
 3. Start with **Observe** on a non-sensitive screen. Ask “What window is open?” and choose **Share screen & run**.
 4. Try **Annotate** with “Circle the search box and write a note next to it.” Click through the drawings normally. Use **Clear screen markings** to erase them.
 
+## Private desktop settings
+
+Choose **Private desktop settings** after selecting an endpoint or Local agent. Select a preset and review the permissions. **Start & watch** opens a separate desktop. Then run the task or pair your agent as usual. Starting the display does not authorize an agent. Review, Observe, Annotate and Auto still apply. The endpoint selection stays fixed until you end the desktop.
+
+On Ubuntu 26.04 amd64 install the optional desktop dependencies before first use. Run `./install-private.sh` from the checkout if you prefer a user-local Openbox installation instead of installing the system window manager. Use a system with Landlock enabled.
+
+```bash
+sudo apt install bubblewrap xvfb xauth xdotool x11-xserver-utils dbus-daemon gir1.2-gtk-3.0 openbox gedit gnome-calculator evince libreoffice-writer libreoffice-calc gnome-terminal libwebkit2gtk-4.1-0
+```
+
+Presets are saved per configured endpoint and model, or separately for Local agent. Persistent files are under `~/.local/share/opensky-desktops/profiles/<profile>/OpenSky/Files`. Select **Watch** to reopen the viewer. Press F11 for full screen. End the desktop explicitly to close private apps. Closing OpenSky also ends the session.
+
+- **Single app** launches one chosen app automatically. **Selected apps** makes the checked apps available on the top bar. These modes reject other launcher requests and limit executable files for each launched app and its descendants using Landlock. Some features need extra helpers and may be unavailable. Writer and Calc share the same office executable, so their internal document types are not separate security boundaries.
+- **Full desktop** enables **More apps** and allows additional programs. The **Terminal** checkbox is a shortcut in this mode. Turning off the shortcut cannot prevent other full desktop apps from launching a shell.
+- **Private folder** persists files saved under `/home/crew/Files`. **Selected folders** also mounts up to 12 existing non-hidden home subdirectories under `/home/crew/Shared`. These are writable. **Home directory** requires Full desktop and exposes the account’s files, including hidden data. Changes affect the original files. Treat home access as granting the account’s privileges.
+- **Network access** shares the host network, including local services and the LAN, with all guest apps. The Browser shortcut uses a fresh private WebKit session. Disabling network access isolates the guest network. This setting has no effect on your model endpoint or external agent tools.
+- **Require live viewer** gates new model input on recent viewer frames. Closing the viewer pauses input. Minimizing or losing the feed also pauses input after a short delay. Reopen Watch to resume with a fresh observation. It cannot tell whether you are paying attention. Commands already submitted, other app activity, and independent agent tools can continue. End the desktop to stop its programs. Save first.
+
+Choose the narrowest access that fits your task. Single app mode limits available executables but cannot constrain every feature, file operation or macro inside an allowed application. The display has its own windows, mouse, keyboard and clipboard. It cannot import existing windows. Apps that require a personal desktop service, a specific GPU or a different runtime may not work.
+
 ## Choose how much control to give
 
 | Mode | What happens |
