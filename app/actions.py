@@ -2,6 +2,8 @@
 
 import json
 import time
+import preferences
+import pixel_grid
 
 import gi
 from PIL import ImageChops, ImageDraw, ImageStat
@@ -139,9 +141,13 @@ class Controller:
         self.desktop, self.mode, self.review, self.status = desktop, mode, review, status
         self.frame = None
         self.input_only = False
+        self.options = getattr(desktop, "options", preferences.defaults(getattr(desktop, "private", False)))
         self.count = 0
 
-    def observe(self):
+    def observe(self, quality=None):
+        if quality not in (None, "small", "high"):
+            raise ValueError("Choose look small or look high.")
+        self.desktop.compact = (quality or self.options.quality) == "small"
         self.frame = None
         self.input_only = False
         self.frame = self.desktop.capture()
@@ -162,19 +168,22 @@ class Controller:
             self.frame = None
             validate(a, (0, 0))
             return self.layer.apply(a, self.desktop)
-        private = getattr(self.desktop, "private", False)
         if self.frame is None or (self.input_only and drawing):
             raise ValueError("Request a fresh look before this action.")
         image, self.frame = self.frame, None
         validate(a, image.size)
         if a["op"] in ("done", "wait"):
             raise ValueError("Use a desktop input action.")
+        if self.options.expired(self.when):
+            return "Observation expired. No input sent. Look again."
         if self.mode == "Review":
             preview = self.desktop.capture() if self.input_only else image
             if self.input_only and changed(image, preview, a):
                 return "Screen changed. No input sent. Look again."
             self.review(a, mark(preview, a, getattr(self.desktop, "sizes", None)))
-        if (not private and time.monotonic() - self.when > 180) or changed(image, self.desktop.capture(), a):
+            if self.options.expired(self.when):
+                return "Observation expired. No input sent. Look again."
+        if changed(image, self.desktop.capture(), a):
             return "Screen changed. No input sent. Look again."
         if drawing:
             result = self.layer.apply(a, self.desktop)
@@ -183,8 +192,8 @@ class Controller:
             result = "Applied"
         self.count += 1
         self.status(f"Step {self.count}  ·  {a['op']}")
-        self.desktop.pause(0.55)
-        if private and not drawing:
+        self.desktop.pause(self.options.delay / 1000)
+        if not self.options.fresh and not drawing:
             # Keep the original frame, timestamp and control epoch. Local
             # preflight captures must never count as a new model observation.
             self.frame = image
@@ -223,7 +232,12 @@ def automate(controller, route, task, ask=models.ask):
             f"Task: {task}\nScreenshot size: {frame.width} x {frame.height} pixels."
             f"\nRecent actions, oldest first: {json.dumps(history[-12:])}"
         )
-        action = ask(route, system, prompt, frame, controller.desktop.stop)
+        shown = frame
+        if controller.options.grid:
+            units = "0–1000" if normalized else "pixels"
+            prompt += f" Grid in {units}. Cyan X, amber Y."
+            shown = pixel_grid.overlay(frame, normalized=normalized)
+        action = ask(route, system, prompt, shown, controller.desktop.stop)
         controller.desktop.check()
         validate(action, (1001, 1001) if normalized else frame.size)
         native = dict(action)

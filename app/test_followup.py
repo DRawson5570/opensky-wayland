@@ -4,6 +4,7 @@ import unittest
 from PIL import Image
 
 import actions
+import preferences
 import bridge
 
 
@@ -58,6 +59,7 @@ class FollowUp(unittest.TestCase):
 
     def test_shared_still_consumes_frame(self):
         self.screen.private = False
+        self.c.options = preferences.defaults(False)
         self.send("look")
         self.send("click", "60", "45")
         with self.assertRaises(ValueError):
@@ -80,12 +82,14 @@ class FollowUp(unittest.TestCase):
         self.send("key", "Tab")
         self.assertEqual(self.approved, ["type", "key"])
 
-    def test_age_only_expires_shared_observations(self):
+    def test_optional_expiry(self):
         self.screen.private = False
+        self.c.options = preferences.Options(expiry=3)
         self.send("look")
         self.c.when -= 181
         self.assertIn("No input sent", self.send("key", "Tab")["result"])
         self.screen.private = True
+        self.c.options = preferences.defaults(True)
         self.send("look")
         self.c.when -= 24 * 3600
         self.send("move", "1", "1")

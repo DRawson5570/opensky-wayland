@@ -15,6 +15,7 @@ import actions
 import agent
 import bridge
 import models
+import preferences
 from fixture import Canvas
 
 
@@ -102,6 +103,7 @@ class LocalPairing(unittest.TestCase):
     def test_private_idle_and_peer_exit(self):
         from unittest.mock import Mock
         c = Mock(mode="Observe", frame=None, count=0, layer=None)
+        c.options = preferences.defaults(True)
         c.desktop = Mock(private=True, scope="Private", network=False, workspace="/home/crew/Files")
         peer = bridge.Peer(os.getpid(), "fixture", "test")
         clock = Mock()

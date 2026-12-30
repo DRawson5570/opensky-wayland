@@ -24,3 +24,8 @@ window.background, .heading, .body { background: #f5f6fa; color: #1a2342; }
 window.private-view { background: #101420; }
 .private-view .view-message { color: #e7ecfa; padding: 18px; }
 .private-view .view-badge { background: #def4eb; color: #145641; border-radius: 12px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+
+.body .settings-title { font-size: 21px; font-weight: 800; color: #192747; }
+.body .settings-section { font-size: 12px; letter-spacing: 1px; font-weight: 700; color: #4354aa; }
+.heading button.flat { color: #354378; border-radius: 9px; }
+.heading button.flat:hover { background: #e4e8f5; }

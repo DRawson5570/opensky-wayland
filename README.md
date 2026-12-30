@@ -25,6 +25,29 @@ Run the installer as your desktop user. It checks Ubuntu packages and uses sudo 
 3. Start with **Observe** on a non-sensitive screen. Ask “What window is open?” and choose **Share screen & run**.
 4. Try **Annotate** with “Circle the search box and write a note next to it.” Click through the drawings normally. Use **Clear screen markings** to erase them.
 
+## Global settings
+
+Use the gear in the main window’s title bar. Choose **Global defaults** or a specific model, then choose **Private desktop** or **Shared desktop**. Each model setting can follow the global value or override just that field. Selecting **None** for a model disables that timer even when the global setting has a limit. **Reset this tab** restores the built-in values on the current global tab. **Use global defaults** clears overrides on the current model tab. **Save settings** saves all edited tabs. Cancel discards pending changes.
+
+All timers default to **None** on both desktop types. Use **Stop** when finished, especially on a personal display. Existing sessions keep their settings.
+
+| Setting | Effect |
+| --- | --- |
+| Observation expiry | Requires a new observation after the chosen interval. Inputs do not reset its age. |
+| Idle disconnect | Ends an established agent connection after inactivity. |
+| Session duration | Caps the connection or task even when active. Leaves the desktop and apps running. |
+| Fresh look for each input | On by default for shared desktops and off for private ones. Review still asks about every action. Significant changes to the image or a transfer of control still invalidate stale input. |
+| Screenshot resolution | Automatic, small or high. A single `look small` or `look high` overrides the default for that observation. |
+| Coordinate grid | Off by default. Add `grid` or `clean` to a look command to override once. The overlay is only in the returned image. |
+| Pause after input | Wait between 0 and 2000 ms for the app to respond. The default is 550 ms. |
+| Require viewer by default | Starts the viewer checkbox enabled in private desktop settings. Review that checkbox when starting a desktop. |
+| Viewer refresh | Delay between viewer frames. Shorter delays use more resources. |
+| Close private desktop | Optional lifetime for a desktop created from private desktop settings. Closing ends its apps and discards unsaved work and private temporary files. |
+
+Connection settings apply at the next connection. Desktop lifetime, viewer defaults and refresh settings apply to new displays. Pairing timeouts, cancellation, authorization and checks for a live viewer operate independently of these preferences.
+
+OpenSky saves preferences in `~/.config/opensky-wayland/preferences.json`. A model profile is identified by endpoint, model and name. Local agent has its own settings. Automatic resolution uses the original capture size.
+
 ## Private desktop settings
 
 Choose **Private desktop settings** after selecting an endpoint or Local agent. Select a preset and review the permissions. **Start & watch** opens a separate desktop. Then run the task or pair your agent as usual. Starting the display does not authorize an agent. Review, Observe, Annotate and Auto still apply. The endpoint selection stays fixed until you end the desktop.
@@ -45,7 +68,7 @@ Presets are saved per configured endpoint and model, or separately for Local age
 
 **Temporary files** belong to the private display. Its `/tmp` is separate from the host’s `/tmp` and disappears when that display stops. Use the same home subfolder on both sides when Home directory access is enabled. With a private home, use `/home/crew/Files` or a selected folder instead.
 
-A connected agent can send consecutive inputs on a private desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change or a change of control requires a new look. Private desktop observations, sessions and paired connections have no age or inactivity limit. Stop the task or end the desktop explicitly when finished. Review still asks for each approval. Shared desktop input and new marks still require a separate observation each time.
+By default, a connected agent can send consecutive inputs on a private desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change or a change of control requires a new look. Private desktop observations and connections have no age or inactivity limit by default. Stop the task or end the desktop explicitly when finished. Review still asks for each approval. Shared desktop input requires a new observation by default. New marks require a fresh observation in all cases.
 
 Choose the narrowest access that fits your task. Single app mode limits available executables but cannot constrain every feature, file operation or macro inside an allowed application. The display has its own windows, mouse, keyboard and clipboard. It cannot import existing windows. Apps that require a personal desktop service, a specific GPU or a different runtime may not work.
 
@@ -97,7 +120,7 @@ Replace the example IDs with the IDs your servers accept. The app appends `/chat
 
 Choose **Local agent**, select a mode and monitor, and click **Pair local agent**. Have the agent read [SKILL.md](skills/opensky-wayland/SKILL.md), also installed at `~/.local/share/opensky-wayland/SKILL.md`. The agent runs `~/.local/bin/opensky-wayland-agent start` from its own shell. Check the process and PID in the app before approving. Pair a persistent process that owns the agent's shell commands. The agent can run its model remotely, but the CLI runs on the desktop.
 
-A pairing lasts one task. Personal screen shares have a ten-minute idle timeout and one-hour session limit. A private pairing stays open until the agent exits, disconnects or you stop it. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
+A pairing lasts one task. A pairing stays open until the agent exits, disconnects, reaches a configured limit or you stop it. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
 
 ## Optional voice input
 

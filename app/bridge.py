@@ -11,6 +11,8 @@ import stat
 import struct
 import tempfile
 import time
+import preferences
+import pixel_grid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -96,6 +98,8 @@ def dispatch(c, request):
             "mode": c.mode,
             "actions": c.count,
             "observed": c.frame is not None,
+            "fresh_look_after_input": c.options.fresh,
+            "default_grid": c.options.grid,
             "monitor": c.desktop.scope,
             **({"desktop":"Private","network":c.desktop.network,"workspace":c.desktop.workspace}
                if getattr(c.desktop,"private",False) else {}),
@@ -103,11 +107,18 @@ def dispatch(c, request):
         }
     if op in ink.OPS:
         return {"result": c.act(ink.parse(op, args))}
-    if op in ("look", "read") and not args:
-        image = c.observe()
+    grid = False
+    if op == "look":
+        grid = c.options.grid
+        if args[-1:] in (["grid"], ["clean"]):
+            grid = args.pop() == "grid"
+    if (op == "look" and len(args) <= 1) or (op == "read" and not args):
+        image = c.observe(args[0] if args else None)
         result = dict(width=image.width, height=image.height)
         if op == "look":
-            result["png"] = models.picture(image)
+            if grid:
+                result["grid"] = {"units": "pixels", "step": 50, "labels": 100}
+            result["png"] = models.picture(pixel_grid.overlay(image) if grid else image)
         else:
             result["words"] = ocr(image, c.desktop.stop)
         return result
@@ -195,7 +206,7 @@ def serve(c, pair, ready):
                             tmp.write(base64.b64decode(reply.pop("png"), validate=True))
                         os.replace(tmp.name, image)
                         reply["image"] = str(image)
-                    deadline = None if getattr(c.desktop, "private", False) else time.monotonic() + 600
+                    deadline = time.monotonic() + 60 * c.options.idle if c.options.idle else None
                 except (ValueError, RecursionError):
                     reply = {
                         "error": "Action rejected. Check mode, pairing, arguments and screen state."

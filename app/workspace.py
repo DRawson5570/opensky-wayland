@@ -10,6 +10,7 @@ import select
 import subprocess
 import threading
 import time
+import preferences
 from pathlib import Path
 from PIL import Image
 import private_launch as launch
@@ -18,8 +19,10 @@ ACTIVE = {}
 
 
 class Session:
-    def __init__(self, name, profile, *, root=launch.BASE, wm=launch.WM):
+    def __init__(self, name, profile, *, root=launch.BASE, wm=launch.WM, options=None):
         self.name = name
+        self.options = options or preferences.defaults(True)
+        self.timer = None
         self.profile = launch.validate(profile)
         self.generation = secrets.token_hex(12)
         self.lock = threading.RLock()
@@ -45,6 +48,10 @@ class Session:
             )
             if not self.exchange(None).get("ready"):
                 raise RuntimeError("Desktop setup failed.")
+            if self.options.lifetime:
+                self.timer = threading.Timer(self.options.lifetime * 60, self.close)
+                self.timer.daemon = True
+                self.timer.start()
         except BaseException:
             self.close()
             raise
@@ -54,6 +61,8 @@ class Session:
             if self.closed:
                 return
             self.closed = True
+            if self.timer:
+                self.timer.cancel()
             if self.process:
                 self.process.stdin.close()
                 try:
@@ -147,6 +156,7 @@ class Display:
     def check(self):
         if self.stop.is_set():
             raise InterruptedError("Stopped")
+        preferences.check(self)
         if self.closed or self.session.closed:
             raise RuntimeError("Desktop ended.")
 
@@ -166,7 +176,8 @@ class Display:
             if im.size != launch.SIZE:
                 raise RuntimeError("Unexpected display size.")
             self.last = im.convert("RGB")
-        frame = self.last
+        from desktop import preview
+        frame = preview(self.last,1) if self.compact else self.last
         self.sizes = [frame.size]
         return frame
 

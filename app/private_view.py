@@ -9,6 +9,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from private_launch import NAMES, SIZE
 import workspace
+import preferences
 
 
 _workers = ThreadPoolExecutor(max_workers=len(NAMES), thread_name_prefix="preview")
@@ -36,6 +37,7 @@ class Viewer(Gtk.Window):
         self.session = workspace.ACTIVE.get(name)
         if self.session and self.session.generation != generation:
             self.session = None
+        self.interval = (self.session.options if self.session else preferences.resolve(name, True)).refresh
         self.closed = False
         self.timer = self.pending = None
         self.on_close = on_close
@@ -125,7 +127,7 @@ class Viewer(Gtk.Window):
         if self.session:
             self.session.visible(self.visible_now())
         self.info.set_text("")
-        self.timer = GLib.timeout_add(330, self.refresh)
+        self.timer = GLib.timeout_add(self.interval, self.refresh)
 
     def stop(self, *_):
         if self.closed:

@@ -5,6 +5,7 @@ import os
 import secrets
 import threading
 import time
+import preferences
 from dataclasses import dataclass
 
 import gi
@@ -103,6 +104,14 @@ class Video:
         self.last = None
 
 
+def preview(image, count):
+    # Keep roughly the same total pixel budget with two monitors. Each
+    # monitor is resized separately so the seam stays at an exact pixel.
+    result = image.copy()
+    result.thumbnail((960, 540) if count == 1 else (680, 382), Image.Resampling.LANCZOS)
+    return result
+
+
 class Desktop:
     session = subscription = None
 
@@ -110,13 +119,13 @@ class Desktop:
         self.monitors = []
         self.stop = stop
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-        self.deadline = time.monotonic() + 3600
+        self.deadline = None
+        self.compact = False
 
     def check(self):
         if self.stop.is_set():
             raise InterruptedError("Stopped")
-        if time.monotonic() > self.deadline:
-            raise RuntimeError("The one-hour grant ended.")
+        preferences.check(self)
 
     def pause(self, seconds):
         self.stop.wait(seconds)
@@ -260,6 +269,8 @@ class Desktop:
         if not self.monitors:
             raise ValueError("No selected screen. Choose an approved monitor first.")
         images = [m.video.capture(self.check) for m in self.monitors]
+        if getattr(self,"compact",False):
+            images = [preview(image, len(images)) for image in images]
         self.sizes = [im.size for im in images]
         return compose(images)
 

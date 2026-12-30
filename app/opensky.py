@@ -5,6 +5,8 @@ import json
 import hashlib
 import private_settings
 import workspace
+import preferences
+from preferences_ui import Preferences
 from private_view import Viewer
 import os
 import signal
@@ -102,7 +104,9 @@ class Palette(Gtk.ApplicationWindow):
         logo = Gtk.Image.new_from_file(str(HERE / "icon.svg"))
         logo.set_pixel_size(32)
         bar = Gtk.WindowHandle()
-        bar.set_child(row(logo, title, Gtk.WindowControls(side=Gtk.PackType.END)))
+        self.gear = button("Settings", self.show_preferences, icon="emblem-system-symbolic")
+        self.gear.add_css_class("flat")
+        bar.set_child(row(logo, title, self.gear, Gtk.WindowControls(side=Gtk.PackType.END)))
         bar.add_css_class("heading")
         self.set_titlebar(bar)
         self.prompt_tab = Gtk.ToggleButton(label="Desktop prompt", active=True, hexpand=True)
@@ -201,14 +205,28 @@ class Palette(Gtk.ApplicationWindow):
         self.refresh()
         self.task.grab_focus()
 
+    @staticmethod
+    def profile_key(route):
+        if route is None:
+            return "Agent"
+        return hashlib.sha256(json.dumps([route.base_url,route.model,route.name]).encode()).hexdigest()[:24]
+
+    def show_preferences(self):
+        try:
+            options={"Agent":"Local agent"}
+            try:
+                routes=models.routes()
+            except (ValueError,OSError):
+                routes=self.targets
+            for route in routes:
+                options[self.profile_key(route)]=str(route)
+            self.preferences_window=Preferences(self,options)
+            self.preferences_window.present()
+        except (ValueError,OSError) as exc:
+            self.report(f"Cannot open settings. {exc}")
+
     def configure(self):
-        if self.chat:
-            key = "Agent"
-        else:
-            route = self.targets[self.picker.get_selected()]
-            key = hashlib.sha256(
-                json.dumps([route.base_url, route.model, route.name]).encode()
-            ).hexdigest()[:24]
+        key=self.profile_key(None if self.chat else self.targets[self.picker.get_selected()])
         self.dialog = private_settings.Settings(self, "OpenSky", self.room_ready, key)
         self.dialog.present()
 
@@ -389,6 +407,7 @@ class Palette(Gtk.ApplicationWindow):
                 self.ink = workspace.Layer(desk)
             else:
                 desk = desktop.Desktop(stop)
+            preferences.apply(desk, preferences.resolve(self.profile_key(target), scope == "Private"))
 
             def update(msg):
                 GLib.idle_add(self.progress.set_text, msg)

@@ -11,6 +11,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, GLib
 import private_launch as config
 import workspace
+import preferences
 
 
 def presets(name):
@@ -73,6 +74,7 @@ class Settings(Gtk.Window):
             default_height=605,
         )
         self.name, self.started = name, started
+        self.options = preferences.resolve(profile_key,True)
         self.busy = False
         self.connect("close-request", lambda *_: self.busy)
         self.picker = Gtk.DropDown(hexpand=True)
@@ -157,7 +159,7 @@ class Settings(Gtk.Window):
         self.access.set_selected(("private", "folders", "home").index(p["files"]))
         self.network.set_active(p["network"])
         self.terminal.set_active(p["terminal"])
-        self.viewer.set_active(p["viewer"])
+        self.viewer.set_active(p["viewer"] or self.options.viewer)
         self.folders = list(p["folders"])
         self.draw_folders()
         self.sync()
@@ -183,6 +185,8 @@ class Settings(Gtk.Window):
             notes.append("Shared files can be changed or deleted.")
         if self.network.get_active():
             notes.append("Apps can send data over the network.")
+        if self.options.lifetime:
+            notes.append(f"This desktop will close after {self.options.lifetime} minutes. Save before it closes.")
         if self.viewer.get_active():
             notes.append("Closing the viewer pauses new input. Running processes continue.")
         else:
@@ -268,7 +272,7 @@ class Settings(Gtk.Window):
         def worker():
             try:
                 session = workspace.Session(
-                    self.name, p, root=config.BASE / "profiles" / self.profile_key
+                    self.name, p, root=config.BASE / "profiles" / self.profile_key, options=self.options
                 )
             except Exception as exc:
                 GLib.idle_add(self.finish, None, str(exc))
