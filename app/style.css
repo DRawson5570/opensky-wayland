@@ -1,0 +1,23 @@
+window.background, .heading, .body { background: #f5f6fa; color: #1a2342; }
+.heading { padding: 14px 14px 0 20px; border: 0; box-shadow: none; }
+.heading .title { font-size: 19px; font-weight: 800; letter-spacing: -0.5px; }
+.body { padding: 15px 22px 22px; }
+.body button, .body entry, .body dropdown > button {
+  color: #202945; background: #fff; border: 1px solid #d6dbe7; border-radius: 11px;
+  box-shadow: none; padding: 8px 13px; font-size: 14px; min-height: 23px;
+}
+.body button:hover, .body dropdown > button:hover { background: #edf0fb; }
+.body button:disabled { opacity: 0.52; }
+.body button:focus-visible, .body entry:focus-within { outline: 2px solid #7385ee; outline-offset: 1px; }
+.body .tabs { border-radius: 13px; background: #e5e9f2; padding: 4px; }
+.body .tabs button { background: transparent; border: 0; color: #53617e; padding: 6px 12px; font-weight: 600; }
+.body .tabs button:checked { color: #223580; background: white; box-shadow: 0 1px 4px alpha(black,0.08); }
+.body .prompt entry { font-size: 16px; padding: 13px; caret-color: #4354bf; }
+.body .prompt entry placeholder { color: #68728b; }
+.body .muted { font-size: 13px; color: #4e5d77; }
+.body .primary, .body .stop { background: #374cb8; color: white; border: none; font-weight: 700; padding: 11px 18px; }
+.body .primary:hover { background: #293c9d; }
+.body .stop { background: #b8303f; }
+.body .stop:hover { background: #992030; }
+.body .strong { font-size: 15px; font-weight: 700; }
+.body .message { background: #e6eafa; border-radius: 10px; color: #243363; padding: 13px; }

@@ -1,0 +1,97 @@
+# OpenSky Wayland
+
+**Let a vision model point things out on your Linux desktop, then help with the work.** OpenSky Wayland is a GTK app for GNOME. It uses the desktop portal for screen sharing and input, and draws click-through annotations over your apps. You choose the model and what it can do.
+
+![A scripted example highlights a wrong invoice line, writes the calculation on screen and corrects the total](docs/demo.gif)
+
+[Watch the 15-second MP4](docs/demo.mp4) · [Agent skill](skills/opensky-wayland/SKILL.md) · [Security and privacy](SECURITY.md)
+
+The demo uses a fictional invoice, scripted decisions and the real overlay on an isolated test display. The steps sidebar is part of the demonstration. Model performance depends on your endpoint.
+
+## Quick start
+
+This release targets Ubuntu 26.04 with GNOME on Wayland. You need a running vision model with an OpenAI-compatible Chat Completions endpoint, or a local agent that can run a CLI and read images. The installer includes no model weights.
+
+```bash
+git clone https://github.com/DRawson5570/opensky-wayland.git
+cd opensky-wayland
+./install.sh
+```
+
+Run the installer as your desktop user. It checks Ubuntu packages and uses sudo for missing dependencies only. On another distribution with the dependencies already present, try `./install.sh --no-deps`. Other desktops and distributions are untested.
+
+1. Open **OpenSky Wayland** from the applications menu or run `~/.local/bin/opensky-wayland`.
+2. Select **Edit endpoints** and enter the URL and model ID served by your vision model. Save, then click the refresh icon.
+3. Start with **Observe** on a non-sensitive screen. Ask “What window is open?” and choose **Share screen & run**.
+4. Try **Annotate** with “Circle the search box and write a note next to it.” Click through the drawings normally. Use **Clear screen markings** to erase them.
+
+## Choose how much control to give
+
+| Mode | What happens |
+| --- | --- |
+| **Review** (default) | See the proposed action and a preview. Approve each new drawing or input. |
+| **Observe** | Read the shared screen. No drawing, typing or clicks. |
+| **Annotate** | Add circles, arrows, pointers, highlights, handwriting and labels. No keyboard or mouse access. |
+| **Auto** | Click, drag, scroll, type, use shortcuts and annotate without step-by-step approval. Supervise the session. |
+
+**Stop** from the app or GNOME sharing indicator. Escape works when the app has focus. From a terminal, use `/usr/bin/gapplication action io.github.DRawson5570.OpenSkyWayland stop`.
+
+Review and Auto can operate real applications. **Keyboard input goes to the focused window**, which can be on another monitor. Sharing sends screen contents to the selected endpoint or paired agent. Read [the security notes](SECURITY.md) before enabling input.
+
+**Shared** uses every monitor approved in GNOME, up to two. **Left** and **Right** select one from a horizontal pair. **Both** requires both. When using two monitors the model sees them side by side. The picker determines the view for the whole task. Each task ends its screen session. **Remember GNOME sharing** is optional and off by default.
+
+## Configure a model
+
+Edit `~/.config/opensky-wayland/models.json`. This file is a list, so a local server and a second server reached through an SSH tunnel can appear together.
+
+```json
+[
+  {
+    "name": "Local",
+    "base_url": "http://127.0.0.1:8080/v1",
+    "model": "local-vision",
+    "coordinates": "pixels"
+  },
+  {
+    "name": "Workstation",
+    "base_url": "http://127.0.0.1:8081/v1",
+    "model": "remote-vision",
+    "coordinates": "normalized",
+    "json_mode": true
+  }
+]
+```
+
+Replace the example IDs with the IDs your servers accept. The app appends `/chat/completions` and sends PNG data URLs. The model must return a single JSON action in the message content. See [the action prompt](app/actions.py) and [drawing vocabulary](app/ink.py).
+
+- Use `pixels` for screenshot pixel positions or `normalized` for integer coordinates from 0 to 1000. A wrong scale can make clicks miss their target.
+- Set `json_mode` to true only if the endpoint supports JSON object response format.
+- For remote inference, use HTTPS or forward a loopback port from a trusted machine, for example `ssh -N -L 127.0.0.1:8081:127.0.0.1:8080 your-ssh-alias`. The app never starts or switches models on the server.
+- If authentication is required, add `"key_env": "OPENSKY_VISION_KEY"` to that entry. Set the value in the environment used to launch the app. Keep the value out of the configuration file and Git.
+
+## Use an existing agent
+
+Choose **Local agent**, select a mode and monitor, and click **Pair local agent**. Have the agent read [SKILL.md](skills/opensky-wayland/SKILL.md), also installed at `~/.local/share/opensky-wayland/SKILL.md`. The agent runs `~/.local/bin/opensky-wayland-agent start` from its own shell. Check the process and PID in the app before approving. Pair a persistent process that owns the agent's shell commands. The agent can run its model remotely, but the CLI runs on the desktop.
+
+A pairing lasts one task, with a ten-minute idle timeout and one-hour session limit. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
+
+## Optional voice input
+
+For local English dictation, install faster-whisper in a separate environment and cache its `base.en` model. Set `OPENSKY_VOICE_PYTHON` to that environment's absolute Python executable, then launch the app from the same environment. Recording uses `pw-record`. Click the microphone, speak, then click **Transcribe**. Check the editable text before submitting.
+
+## Tests
+
+```bash
+/usr/bin/python3 -B -m unittest discover -s app -v
+
+# Include the click-through check on a private display (requires xvfb, xauth, xdotool and python3-tk).
+OPENSKY_XVFB=1 xvfb-run -a -s '-screen 0 800x500x24' /usr/bin/python3 -B -m unittest discover -s app -v
+```
+
+For a separate, interactive hardware check, run `/usr/bin/python3 app/check_desktop.py`. It requests real GNOME sharing, draws temporary marks, clicks a test button and types into its own test window. Keep the test window focused. No model is contacted.
+
+Annotations use a separate PyQt6 overlay on XWayland. The GNOME and XWayland screen geometries must match. Direct tasks stop after 80 steps or four identical non-scroll results. Marks expire 90 seconds after success. Model replies can be wrong, and the screen can change between observation and input.
+
+## License
+
+[MIT](LICENSE) for the code in this repository. System packages, model servers, weights and fonts are supplied separately under their own licenses.

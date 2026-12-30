@@ -1,0 +1,191 @@
+"""One supervised local agent. No network listeners, remote commands or stored pairing."""
+
+import base64
+import contextlib
+import fcntl
+import io
+import json
+import os
+import socket
+import stat
+import struct
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import ink
+import models
+from agent import directory
+
+COMMANDS = {
+    "click": "x y",
+    "right": "x y",
+    "double": "x y",
+    "move": "x y",
+    "drag": "x y to_x to_y",
+    "scroll": "x y steps",
+    "key": "keys",
+    "type": "text",
+}
+
+
+@dataclass(frozen=True)
+class Peer:
+    pid: int
+    birth: str
+    program: str
+
+    def __str__(self):
+        return f"{self.program}  ·  PID {self.pid}"
+
+
+def lineage(conn):
+    pid, uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    if uid != os.getuid():
+        return
+    for depth in range(40):
+        if pid <= 1:
+            return
+        root = Path("/proc") / str(pid)
+        try:
+            if root.stat().st_uid != uid:
+                return
+            fields = (root / "stat").read_text().rsplit(")", 1)[1].split()
+            if depth:
+                name = (root / "exe").resolve(strict=True).name
+                yield Peer(pid, fields[19], "".join(c for c in name if c.isprintable())[:64])
+            pid = int(fields[1])
+        except (OSError, ValueError, IndexError):
+            return
+
+
+def identify(conn, args):
+    if args == ["start"]:
+        selected = next(lineage(conn), None)
+    elif len(args) == 2 and args[0] == "start" and args[1].isdigit():
+        selected = next((p for p in lineage(conn) if p.pid == int(args[1])), None)
+    else:
+        raise ValueError("Run opensky-wayland-agent start [PID].")
+    if not selected:
+        raise ValueError("Choose the persistent agent process that launched this command.")
+    return selected
+
+
+def ocr(image, stop):
+    file = io.BytesIO()
+    image.save(file, "PNG")
+    data = models.run(
+        ["/usr/bin/tesseract", "stdin", "stdout", "--psm", "11", "tsv"], file.getvalue(), 20, stop
+    )
+    words = []
+    for line in data.decode().splitlines()[1:]:
+        row = line.split("\t", 11)
+        if len(row) == 12 and row[-1].strip():
+            x, y, w, h = map(int, row[6:10])
+            words.append(f"{x + w // 2},{y + h // 2} {row[-1]}")
+    return "\n".join(words)[:6000]
+
+
+def dispatch(c, request):
+    if not isinstance(request, list) or not request or not all(isinstance(s, str) for s in request):
+        raise ValueError("Expected one command.")
+    op, *args = request
+    if op == "status" and not args:
+        return {
+            "mode": c.mode,
+            "actions": c.count,
+            "observed": c.frame is not None,
+            "monitor": c.desktop.scope,
+            "marks": list(c.layer.marks) if c.layer else [],
+        }
+    if op in ink.OPS:
+        return {"result": c.act(ink.parse(op, args))}
+    if op in ("look", "read") and not args:
+        image = c.observe()
+        result = dict(width=image.width, height=image.height)
+        if op == "look":
+            result["png"] = models.picture(image)
+        else:
+            result["words"] = ocr(image, c.desktop.stop)
+        return result
+    if op == "finish" and not args:
+        return {"finished": True}
+    if op not in COMMANDS or len(args) != len(COMMANDS[op].split()):
+        raise ValueError("Unknown command or wrong number of arguments.")
+    if op not in ("type", "key"):
+        args = [int(v) for v in args]
+    return {"result": c.act(dict(zip(COMMANDS[op].split(), args), op=op))}
+
+
+@contextlib.contextmanager
+def listener(root):
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise PermissionError("A private runtime directory is required.")
+    path = root / "agent.sock"
+    with (root / "lock").open("a") as lock, socket.socket(socket.AF_UNIX) as server:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        path.unlink(missing_ok=True)
+        server.bind(str(path))
+        try:
+            server.listen(3)
+            server.settimeout(0.25)
+            yield server
+        finally:
+            path.unlink(missing_ok=True)
+
+
+def serve(c, pair, ready):
+    """Pair before starting the portal. Each subsequent command rechecks the caller."""
+    peer = None
+    deadline = time.monotonic() + 120
+    root = directory()
+    with listener(root) as server, tempfile.TemporaryDirectory(dir=root) as workspace:
+        image = Path(workspace) / "view.png"
+        ready()
+        while time.monotonic() < deadline:
+            c.desktop.check()
+            try:
+                conn, _ = server.accept()
+            except TimeoutError:
+                continue
+            with conn:
+                conn.settimeout(3)
+                try:
+                    raw = conn.makefile("rb").readline(32000)
+                    if not raw.endswith(b"\n"):
+                        raise ValueError("Invalid command length.")
+                    args = json.loads(raw)
+                    if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+                        raise ValueError("Invalid request.")
+                    if peer is None:
+                        candidate = identify(conn, args)
+                        try:
+                            pair(candidate)
+                        except ValueError:
+                            raise RuntimeError("Pairing failed.") from None
+                        if candidate not in lineage(conn):
+                            raise RuntimeError("The agent exited while connecting.")
+                        peer = candidate
+                        reply = dispatch(c, ["status"])
+                    elif peer not in lineage(conn):
+                        raise ValueError("Another process owns this pairing.")
+                    else:
+                        reply = dispatch(c, args)
+                    c.desktop.check()
+                    if "png" in reply:
+                        with tempfile.NamedTemporaryFile(dir=workspace, delete=False) as tmp:
+                            tmp.write(base64.b64decode(reply.pop("png"), validate=True))
+                        os.replace(tmp.name, image)
+                        reply["image"] = str(image)
+                    deadline = time.monotonic() + 600
+                except (ValueError, RecursionError):
+                    reply = {
+                        "error": "Action rejected. Check mode, pairing, arguments and screen state."
+                    }
+                conn.sendall(json.dumps(reply, ensure_ascii=False).encode() + b"\n")
+                if reply.get("finished"):
+                    return "Agent disconnected."
+    raise RuntimeError("Agent pairing expired.")
