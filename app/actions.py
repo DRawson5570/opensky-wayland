@@ -174,7 +174,7 @@ class Controller:
             if self.input_only and changed(image, preview, a):
                 return "Screen changed. No input sent. Look again."
             self.review(a, mark(preview, a, getattr(self.desktop, "sizes", None)))
-        if time.monotonic() - self.when > 180 or changed(image, self.desktop.capture(), a):
+        if (not private and time.monotonic() - self.when > 180) or changed(image, self.desktop.capture(), a):
             return "Screen changed. No input sent. Look again."
         if drawing:
             result = self.layer.apply(a, self.desktop)

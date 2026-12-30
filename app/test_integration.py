@@ -99,6 +99,29 @@ class Endpoints(unittest.TestCase):
 
 
 class LocalPairing(unittest.TestCase):
+    def test_private_idle_and_peer_exit(self):
+        from unittest.mock import Mock
+        c = Mock(mode="Observe", frame=None, count=0, layer=None)
+        c.desktop = Mock(private=True, scope="Private", network=False, workspace="/home/crew/Files")
+        peer = bridge.Peer(os.getpid(), "fixture", "test")
+        clock = Mock()
+        clock.monotonic.return_value = 0
+        conn = Mock()
+        conn.__enter__ = lambda self: self
+        conn.__exit__ = lambda *args: False
+        conn.makefile.return_value.readline.side_effect = [b'["start"]\n', b'["status"]\n']
+        def accept():
+            clock.monotonic.return_value += 86400
+            return conn, None
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"XDG_RUNTIME_DIR":root}), \
+             patch.object(bridge,"directory",return_value=Path(root)), \
+             patch.object(bridge, "time", clock), patch.object(bridge, "listener") as listener, \
+             patch.object(bridge, "identify", return_value=peer), patch.object(bridge,"lineage",return_value=[peer]), \
+             patch.object(bridge, "peer_alive", side_effect=[True,False]):
+            listener.return_value.__enter__.return_value.accept.side_effect = accept
+            self.assertEqual(bridge.serve(c, Mock(), Mock()), "Agent disconnected.")
+            self.assertEqual(conn.sendall.call_count, 2)
+
     def test_one_task(self):
         desktop = Canvas()
         ready = threading.Event()

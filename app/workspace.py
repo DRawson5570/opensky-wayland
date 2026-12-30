@@ -15,7 +15,6 @@ from PIL import Image
 import private_launch as launch
 
 ACTIVE = {}
-MAX_AGE = 8 * 3600
 
 
 class Session:
@@ -29,7 +28,6 @@ class Session:
         self.epoch = 0
         self.last_frame = 0
         self.process = self.lease = None
-        self.timer = None
         self.home = profile["files"] == "home"
         self.network = profile["network"]
         self.workspace = str(Path.home()) if self.home else "/home/crew/Files"
@@ -47,9 +45,6 @@ class Session:
             )
             if not self.exchange(None).get("ready"):
                 raise RuntimeError("Desktop setup failed.")
-            self.timer = threading.Timer(MAX_AGE, self.close)
-            self.timer.daemon = True
-            self.timer.start()
         except BaseException:
             self.close()
             raise
@@ -59,8 +54,6 @@ class Session:
             if self.closed:
                 return
             self.closed = True
-            if self.timer:
-                self.timer.cancel()
             if self.process:
                 self.process.stdin.close()
                 try:

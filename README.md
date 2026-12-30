@@ -45,7 +45,7 @@ Presets are saved per configured endpoint and model, or separately for Local age
 
 **Temporary files** belong to the private display. Its `/tmp` is separate from the host’s `/tmp` and disappears when that display stops. Use the same home subfolder on both sides when Home directory access is enabled. With a private home, use `/home/crew/Files` or a selected folder instead.
 
-A connected agent can send consecutive inputs on a private desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change, a change of control or three minutes since the observation requires a new look. Review still asks for each approval. Shared desktop input and new marks still require a separate observation each time.
+A connected agent can send consecutive inputs on a private desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change or a change of control requires a new look. Private desktop observations, sessions and paired connections have no age or inactivity limit. Stop the task or end the desktop explicitly when finished. Review still asks for each approval. Shared desktop input and new marks still require a separate observation each time.
 
 Choose the narrowest access that fits your task. Single app mode limits available executables but cannot constrain every feature, file operation or macro inside an allowed application. The display has its own windows, mouse, keyboard and clipboard. It cannot import existing windows. Apps that require a personal desktop service, a specific GPU or a different runtime may not work.
 
@@ -97,7 +97,7 @@ Replace the example IDs with the IDs your servers accept. The app appends `/chat
 
 Choose **Local agent**, select a mode and monitor, and click **Pair local agent**. Have the agent read [SKILL.md](skills/opensky-wayland/SKILL.md), also installed at `~/.local/share/opensky-wayland/SKILL.md`. The agent runs `~/.local/bin/opensky-wayland-agent start` from its own shell. Check the process and PID in the app before approving. Pair a persistent process that owns the agent's shell commands. The agent can run its model remotely, but the CLI runs on the desktop.
 
-A pairing lasts one task, with a ten-minute idle timeout and one-hour session limit. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
+A pairing lasts one task. Personal screen shares have a ten-minute idle timeout and one-hour session limit. A private pairing stays open until the agent exits, disconnects or you stop it. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
 
 ## Optional voice input
 

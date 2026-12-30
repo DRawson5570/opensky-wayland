@@ -139,6 +139,17 @@ def listener(root):
             path.unlink(missing_ok=True)
 
 
+def peer_alive(peer):
+    """An idle private pairing ends when its original process exits."""
+    try:
+        root = Path("/proc") / str(peer.pid)
+        fields = (root / "stat").read_text().rsplit(")", 1)[1].split()
+        return (root.stat().st_uid == os.getuid() and fields[0] not in ("Z", "X")
+                and fields[19] == peer.birth and (root / "exe").exists())
+    except (OSError, IndexError):
+        return False
+
+
 def serve(c, pair, ready):
     """Pair before starting the portal. Each subsequent command rechecks the caller."""
     peer = None
@@ -147,8 +158,10 @@ def serve(c, pair, ready):
     with listener(root) as server, tempfile.TemporaryDirectory(dir=root) as workspace:
         image = Path(workspace) / "view.png"
         ready()
-        while time.monotonic() < deadline:
+        while deadline is None or time.monotonic() < deadline:
             c.desktop.check()
+            if deadline is None and not peer_alive(peer):
+                return "Agent disconnected."
             try:
                 conn, _ = server.accept()
             except TimeoutError:
@@ -182,7 +195,7 @@ def serve(c, pair, ready):
                             tmp.write(base64.b64decode(reply.pop("png"), validate=True))
                         os.replace(tmp.name, image)
                         reply["image"] = str(image)
-                    deadline = time.monotonic() + 600
+                    deadline = None if getattr(c.desktop, "private", False) else time.monotonic() + 600
                 except (ValueError, RecursionError):
                     reply = {
                         "error": "Action rejected. Check mode, pairing, arguments and screen state."

@@ -80,18 +80,28 @@ class FollowUp(unittest.TestCase):
         self.send("key", "Tab")
         self.assertEqual(self.approved, ["type", "key"])
 
-    def test_expiry_and_takeover(self):
+    def test_age_only_expires_shared_observations(self):
+        self.screen.private = False
         self.send("look")
-        self.send("move", "1", "1")
         self.c.when -= 181
         self.assertIn("No input sent", self.send("key", "Tab")["result"])
+        self.screen.private = True
+        self.send("look")
+        self.c.when -= 24 * 3600
+        self.send("move", "1", "1")
+        self.send("key", "Tab")
+        self.assertEqual(self.screen.inputs, ["move", "key"])
+        self.screen.image.paste("black", (0, 0, 320, 180))
+        self.assertIn("No input sent", self.send("key", "Tab")["result"])
+
+    def test_takeover(self):
         self.send("look")
         self.send("type", "hello")
         self.screen.epoch += 1
         with self.assertRaisesRegex(ValueError, "Viewer changed"):
             self.send("key", "Return")
         self.assertIsNone(self.c.frame)
-        self.assertEqual(self.screen.inputs, ["move", "type"])
+        self.assertEqual(self.screen.inputs, ["type"])
 
     def test_observe_stays_read_only(self):
         self.c.mode = "Observe"
