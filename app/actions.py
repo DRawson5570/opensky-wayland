@@ -138,9 +138,12 @@ class Controller:
         self.layer = layer
         self.desktop, self.mode, self.review, self.status = desktop, mode, review, status
         self.frame = None
+        self.input_only = False
         self.count = 0
 
     def observe(self):
+        self.frame = None
+        self.input_only = False
         self.frame = self.desktop.capture()
         if getattr(self.desktop, "private", False):
             self.desktop.observed()
@@ -159,14 +162,18 @@ class Controller:
             self.frame = None
             validate(a, (0, 0))
             return self.layer.apply(a, self.desktop)
-        if self.frame is None:
-            raise ValueError("Request a fresh look before each action.")
+        private = getattr(self.desktop, "private", False)
+        if self.frame is None or (self.input_only and drawing):
+            raise ValueError("Request a fresh look before this action.")
         image, self.frame = self.frame, None
         validate(a, image.size)
         if a["op"] in ("done", "wait"):
             raise ValueError("Use a desktop input action.")
         if self.mode == "Review":
-            self.review(a, mark(image, a, getattr(self.desktop, "sizes", None)))
+            preview = self.desktop.capture() if self.input_only else image
+            if self.input_only and changed(image, preview, a):
+                return "Screen changed. No input sent. Look again."
+            self.review(a, mark(preview, a, getattr(self.desktop, "sizes", None)))
         if time.monotonic() - self.when > 180 or changed(image, self.desktop.capture(), a):
             return "Screen changed. No input sent. Look again."
         if drawing:
@@ -177,6 +184,11 @@ class Controller:
         self.count += 1
         self.status(f"Step {self.count}  ·  {a['op']}")
         self.desktop.pause(0.55)
+        if private and not drawing:
+            # Keep the original frame, timestamp and control epoch. Local
+            # preflight captures must never count as a new model observation.
+            self.frame = image
+            self.input_only = True
         return result
 
 

@@ -43,6 +43,10 @@ Presets are saved per configured endpoint and model, or separately for Local age
 - **Network access** shares the host network, including local services and the LAN, with all guest apps. The Browser shortcut uses a fresh private WebKit session. Disabling network access isolates the guest network. This setting has no effect on your model endpoint or external agent tools.
 - **Require live viewer** gates new model input on recent viewer frames. Closing the viewer pauses input. Minimizing or losing the feed also pauses input after a short delay. Reopen Watch to resume with a fresh observation. It cannot tell whether you are paying attention. Commands already submitted, other app activity, and independent agent tools can continue. End the desktop to stop its programs. Save first.
 
+**Temporary files** belong to the private display. Its `/tmp` is separate from the host’s `/tmp` and disappears when that display stops. Use the same home subfolder on both sides when Home directory access is enabled. With a private home, use `/home/crew/Files` or a selected folder instead.
+
+A connected agent can send consecutive inputs on a private desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change, a change of control or three minutes since the observation requires a new look. Review still asks for each approval. Shared desktop input and new marks still require a separate observation each time.
+
 Choose the narrowest access that fits your task. Single app mode limits available executables but cannot constrain every feature, file operation or macro inside an allowed application. The display has its own windows, mouse, keyboard and clipboard. It cannot import existing windows. Apps that require a personal desktop service, a specific GPU or a different runtime may not work.
 
 ## Choose how much control to give
