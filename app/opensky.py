@@ -119,7 +119,12 @@ class Palette(Gtk.ApplicationWindow):
         self.gear.add_css_class("flat")
         self.plus = button("New controller", new_controller, icon="window-new-symbolic")
         self.plus.add_css_class("flat")
-        bar.set_child(row(logo, title, self.plus, self.gear, Gtk.WindowControls(side=Gtk.PackType.END)))
+        self.minimize_button = button("Minimize", self.minimize, "frame-action",
+                                      icon="window-minimize-symbolic")
+        self.close_button = button("Close", self.close, "frame-action")
+        self.close_button.add_css_class("close-controller")
+        bar.set_child(row(logo, title, self.plus, self.gear, self.minimize_button,
+                          self.close_button, space=7))
         bar.add_css_class("heading")
         self.set_titlebar(bar)
         self.prompt_tab = Gtk.ToggleButton(label="Desktop prompt", active=True, hexpand=True)

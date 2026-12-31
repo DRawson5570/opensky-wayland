@@ -20,3 +20,8 @@ class Controllers(unittest.TestCase):
             self.assertIsNone(panel.cancel)
             self.assertIsNone(panel.room)
             access.assert_not_called()
+            self.assertEqual(panel.close_button.get_label(), "Close")
+            self.assertTrue(panel.close_button.get_visible())
+            panel.close_button.emit("clicked")
+            self.assertTrue(panel.closing)
+            self.assertFalse(panel.get_visible())

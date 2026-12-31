@@ -29,3 +29,12 @@ window.private-view { background: #101420; }
 .body .settings-section { font-size: 12px; letter-spacing: 1px; font-weight: 700; color: #4354aa; }
 .heading button.flat { color: #354378; border-radius: 9px; }
 .heading button.flat:hover { background: #e4e8f5; }
+
+/* A dark desktop theme can supply white window icons on this light title bar. */
+.heading button.frame-action {
+  color: #202945; background: #e3e8f3; border: 1px solid #c8d0e2;
+  border-radius: 9px; padding: 5px 10px; min-height: 22px; box-shadow: none;
+}
+.heading button.frame-action:hover { background: #d2dbef; }
+.heading button.close-controller { color: #912331; background: #fff1f2; border-color: #e5bfc5; font-weight: 700; }
+.heading button.close-controller:hover { color: #fff; background: #a32636; }
