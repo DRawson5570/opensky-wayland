@@ -25,6 +25,14 @@ Run the installer as your desktop user. It checks Ubuntu packages and uses sudo 
 3. Start with **Observe** on a non-sensitive screen. Ask “What window is open?” and choose **Share screen & run**.
 4. Try **Annotate** with “Circle the search box and write a note next to it.” Click through the drawings normally. Use **Clear screen markings** to erase them.
 
+### Run another controller
+
+Choose **New controller** in the title bar or launcher menu, or run `~/.local/bin/opensky-wayland --new`. Each additional controller starts idle and requests its own GNOME permission for personal screen sharing. Use separate model profiles for simultaneous private desktops. The same profile cannot own two displays, and only one local agent pairing can hold the local CLI socket at a time.
+
+Use **Stop** or **Escape** in the window handling the task. The launcher’s Stop action targets the main window. Closing an extra controller ends only its own local desktop. Save any work first. The Telegram panel runs independently.
+
+At startup, private desktops check that Openbox has mapped the wallpaper and app bar. The worker restores missing windows and verifies the app bar has rendered before reporting ready.
+
 ## Global settings
 
 Use the gear in the main window’s title bar. Choose **Global defaults** or a specific model, then choose **Private desktop** or **Shared desktop**. Each model setting can follow the global value or override just that field. Selecting **None** for a model disables that timer even when the global setting has a limit. **Reset this tab** restores the built-in values on the current global tab. **Use global defaults** clears overrides on the current model tab. **Save settings** saves all edited tabs. Cancel discards pending changes.

@@ -58,7 +58,11 @@ Exec="$bin/opensky-wayland"
 Icon=$base/icon.svg
 Categories=Utility;GTK;
 Terminal=false
-Actions=Stop;
+Actions=NewWindow;Stop;
+
+[Desktop Action NewWindow]
+Name=New controller
+Exec="$bin/opensky-wayland" --new
 
 [Desktop Action Stop]
 Name=Stop desktop control

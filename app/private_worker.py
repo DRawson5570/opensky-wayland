@@ -54,7 +54,8 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gtk, Gdk, GLib
+gi.require_version("GdkX11", "3.0")
+from gi.repository import Gtk, Gdk, GLib, GdkX11
 from PIL import Image, ImageGrab, ImageDraw
 
 sys.path.insert(0, "/run/sky-app")
@@ -358,9 +359,48 @@ def wallpaper():
     return bg
 
 
+def startup_expired():
+    if wm.poll() is not None or bus.poll() is not None or time.monotonic() >= deadline:
+        Gtk.main_quit()
+        return True
+    return False
+
+
+def start_desktop():
+    global background, panel
+    if startup_expired():
+        return False
+    # Mapping the desktop and dock during Openbox startup can leave both
+    # hidden, even when GTK reports that their windows are mapped.
+    if screen.get_window_manager_name() != "Openbox":
+        return True
+    background = wallpaper()
+    panel = dashboard()
+    GLib.timeout_add(150, ready)
+    return False
+
+
 def ready():
-    if wm.poll() is not None:
-        sys.exit(1)
+    if startup_expired():
+        return False
+    # Check the window manager's actual stack. A redraw cannot repair an
+    # unmapped window. Remap only our own two windows, before any app runs.
+    stack = {win.get_xid() for win in screen.get_window_stack() or ()}
+    missing = [win for win in (background, panel) if win.get_window().get_xid() not in stack]
+    if missing:
+        for win in missing:
+            win.hide()
+            win.show_all()
+        return True
+    # Verify the title area on the actual private display before any app
+    # opens. A uniform root window must never count as a working desktop.
+    title = ImageGrab.grab(xdisplay=DISPLAY, bbox=(8, 4, 220, 50)).convert("L")
+    low, high = title.getextrema()
+    if high - low < 32:
+        panel.queue_draw()
+        return True
+    if PROFILE["mode"] == "single":
+        start(PROFILE["apps"][0])
     reply(dict(ready=True, width=W, height=H))
     GLib.io_add_watch(
         control_in.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, receive
@@ -380,9 +420,7 @@ wm = program(
 )
 program(["/usr/bin/xsetroot", "-solid", "#243d5c"])
 program(["/usr/bin/xset", "s", "off"])
-background = wallpaper()
-panel = dashboard()
-if PROFILE["mode"] == "single":
-    GLib.timeout_add(350, lambda: start(PROFILE["apps"][0]))
-GLib.timeout_add(450, ready)
+screen = Gdk.Screen.get_default()
+deadline = time.monotonic() + 8
+GLib.timeout_add(25, start_desktop)
 Gtk.main()

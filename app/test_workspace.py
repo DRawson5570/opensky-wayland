@@ -90,3 +90,23 @@ else: raise AssertionError('unexpected execution')"""
             finally:
                 session.close()
             self.assertFalse(session.frame())
+
+    @unittest.skipUnless(
+        os.getenv("OPENSKY_GUEST_TEST") == "1", "optional installed desktop dependencies"
+    )
+    def test_full_toolbar_visible_at_ready(self):
+        import io
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as folder:
+            session = workspace.Session(
+                config.NAMES[0], dict(config.FULL, files="private", network=False), root=Path(folder)
+            )
+            try:
+                with Image.open(io.BytesIO(session.frame())) as frame:
+                    # A blank X root window is a valid JPEG of the correct size.
+                    for box in [(8, 4, 220, 50), (400, 300, 1040, 510)]:
+                        low, high = frame.crop(box).convert("L").getextrema()
+                        self.assertGreater(high - low, 32)
+            finally:
+                session.close()

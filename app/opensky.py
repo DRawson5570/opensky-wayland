@@ -10,6 +10,7 @@ from preferences_ui import Preferences
 from private_view import Viewer
 import os
 import signal
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -82,11 +83,21 @@ def scroll(child, height):
     return area
 
 
+def new_controller():
+    command = ["/usr/bin/python3", "-B", str(Path(__file__).resolve()), "--new"]
+    # A child of a transient service otherwise dies when that service closes.
+    if os.environ.get("INVOCATION_ID") and Path("/usr/bin/systemd-run").is_file():
+        command = ["/usr/bin/systemd-run", "--user", "--quiet", "--collect", *command]
+    subprocess.Popen(command, start_new_session=True)
+
+
 class Palette(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(
             application=app, title="OpenSky Wayland", default_width=530, resizable=False
         )
+        self.extra = app.extra
+        self.set_title(app.caption)
         self.set_icon_name(APP_ID)
         self.connect("close-request", self.on_close)
         self.cancel = self.recording = self.approval = None
@@ -94,19 +105,21 @@ class Palette(Gtk.ApplicationWindow):
         self.targets = []
         self.chat = False
         self.parent_handle = None
-        self.access = Access()
+        self.access = None if self.extra else Access()
         self.ink = None
         self.ink_timer = None
         self.clear_button = button("Clear screen markings", self.clear_ink)
         self.clear_button.set_visible(False)
-        title = label("OpenSky Wayland", "title")
+        title = label(app.caption, "title")
         title.set_hexpand(True)
         logo = Gtk.Image.new_from_file(str(HERE / "icon.svg"))
         logo.set_pixel_size(32)
         bar = Gtk.WindowHandle()
         self.gear = button("Settings", self.show_preferences, icon="emblem-system-symbolic")
         self.gear.add_css_class("flat")
-        bar.set_child(row(logo, title, self.gear, Gtk.WindowControls(side=Gtk.PackType.END)))
+        self.plus = button("New controller", new_controller, icon="window-new-symbolic")
+        self.plus.add_css_class("flat")
+        bar.set_child(row(logo, title, self.plus, self.gear, Gtk.WindowControls(side=Gtk.PackType.END)))
         bar.add_css_class("heading")
         self.set_titlebar(bar)
         self.prompt_tab = Gtk.ToggleButton(label="Desktop prompt", active=True, hexpand=True)
@@ -142,11 +155,14 @@ class Palette(Gtk.ApplicationWindow):
         self.go = button("Share screen & run", self.start, "primary")
         self.scope = Gtk.DropDown.new_from_strings(SCOPES)
         self.scope.set_tooltip_text("Which monitor to use. Shared includes all approved monitors.")
-        self.remember = Gtk.CheckButton(label="Remember GNOME sharing", active=self.access.enabled)
+        self.remember = Gtk.CheckButton(label="Remember GNOME sharing", active=bool(self.access and self.access.enabled))
         self.remember.set_tooltip_text(
             "Reuse the portal approval. Uncheck to discard saved choices."
         )
-        self.remember.connect("toggled", lambda b: self.access.enable(b.get_active()))
+        if self.extra:
+            self.remember.set_visible(False)
+        else:
+            self.remember.connect("toggled", lambda b: self.access.enable(b.get_active()))
         self.route_row = row(self.picker, self.refresh_button)
         self.settings = button("Edit endpoints", self.edit_config)
         self.room = self.viewer = None
@@ -590,8 +606,11 @@ class Palette(Gtk.ApplicationWindow):
 
 
 class OpenSky(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID)
+    def __init__(self, extra=False):
+        self.extra = extra
+        self.caption = "OpenSky Wayland · New controller" if extra else "OpenSky Wayland"
+        flags = Gio.ApplicationFlags.NON_UNIQUE if extra else Gio.ApplicationFlags.FLAGS_NONE
+        super().__init__(application_id=APP_ID, flags=flags)
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -619,7 +638,10 @@ class OpenSky(Gtk.Application):
 if __name__ == "__main__":
     os.umask(0o077)
     GLib.set_application_name("OpenSky Wayland")
-    app = OpenSky()
+    extra = sys.argv[1:] == ["--new"]
+    if extra:
+        sys.argv.pop()
+    app = OpenSky(extra=extra)
     app.set_accels_for_action("window.close", ["<Control>w"])
     for sig in (signal.SIGINT, signal.SIGTERM):
         GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, sig, lambda *_: app.get_windows()[0].close())
