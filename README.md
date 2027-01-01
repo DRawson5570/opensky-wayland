@@ -68,6 +68,14 @@ sudo apt install bubblewrap xvfb xauth xdotool x11-xserver-utils dbus-daemon gir
 
 Presets are saved per configured endpoint and model, or separately for Local agent. Persistent files are under `~/.local/share/opensky-desktops/profiles/<profile>/OpenSky/Files`. Select **Watch** to reopen the viewer. Press F11 for full screen. End the desktop explicitly to close private apps. Closing OpenSky also ends the session.
 
+### Take over a private desktop
+
+Open **Watch** and click **Take over**. The button changes to **Return control**. Click inside the picture to type, send shortcuts, scroll, right-click or drag. The pointer follows the displayed image even after resizing. Press **F11** to enter or leave full screen. While the picture has keyboard focus, **Esc** and **Ctrl+W** go to the private desktop.
+
+While you have control, OpenSky blocks new model input. Select **Return control** when you’re done. The model must observe the screen again before acting. Minimizing or closing Watch also releases manual control. The live viewer requirement and Telegram pairing rules still apply.
+
+### Desktop settings
+
 - **Single app** launches one chosen app automatically. **Selected apps** makes the checked apps available on the top bar. These modes reject other launcher requests and limit executable files for each launched app and its descendants using Landlock. Some features need extra helpers and may be unavailable. Writer and Calc share the same office executable, so their internal document types are not separate security boundaries.
 - **Full desktop** enables **More apps** and allows additional programs. The **Terminal** checkbox is a shortcut in this mode. Turning off the shortcut cannot prevent other full desktop apps from launching a shell.
 - **Private folder** persists files saved under `/home/crew/Files`. **Selected folders** also mounts up to 12 existing non-hidden home subdirectories under `/home/crew/Shared`. These are writable. **Home directory** requires Full desktop and exposes the account’s files, including hidden data. Changes affect the original files. Treat home access as granting the account’s privileges.
@@ -172,6 +180,8 @@ For local English dictation, install faster-whisper in a separate environment an
 # Include the click-through check on a private display (requires xvfb, xauth, xdotool and python3-tk).
 OPENSKY_XVFB=1 xvfb-run -a -s '-screen 0 800x500x24' /usr/bin/python3 -B -m unittest discover -s app -v
 ```
+
+To include the disposable private desktop tests, install the private desktop dependencies and set `OPENSKY_GUEST_TEST=1` alongside `OPENSKY_XVFB=1` in the command above.
 
 For a separate, interactive hardware check, run `/usr/bin/python3 app/check_desktop.py`. It requests real GNOME sharing, draws temporary marks, clicks a test button and types into its own test window. Keep the test window focused. No model is contacted.
 

@@ -19,6 +19,8 @@ ACTIVE = {}
 
 
 class Session:
+    owner = None
+
     def __init__(self, name, profile, *, root=launch.BASE, wm=launch.WM, options=None):
         self.name = name
         self.options = options or preferences.defaults(True)
@@ -61,6 +63,7 @@ class Session:
             if self.closed:
                 return
             self.closed = True
+            self.owner = None
             if self.timer:
                 self.timer.cancel()
             if self.process:
@@ -97,6 +100,29 @@ class Session:
                 raise ValueError("Action unavailable in this desktop profile.")
             return reply
 
+    def operator(self, generation, op, lease=None, action=None):
+        """Serialize the viewer handoff with model actions on this display."""
+        with self.lock:
+            if self.closed or self.generation != generation:
+                raise RuntimeError("This desktop ended.")
+            if op == "take":
+                if self.owner is not None:
+                    raise ValueError("Another view already has control.")
+                self.owner = secrets.token_urlsafe(24)
+                self.epoch += 1
+                return self.owner
+            if not self.owner or lease != self.owner:
+                raise ValueError("Control has changed.")
+            if op == "release":
+                self.epoch += 1
+                self.owner = None
+            elif op == "input" and action and action.get("op") in (
+                "click", "right", "double", "key", "type", "drag", "scroll"
+            ):
+                self.exchange(action)
+            else:
+                raise ValueError("Unsupported viewer action.")
+
     def watching(self):
         if self.closed:
             return False
@@ -119,7 +145,7 @@ class Session:
     def snapshot(self):
         return dict(
             name=self.name,
-            state="live",
+            state="owner" if self.owner else "live",
             private=True,
             modelConnected=self.bound.locked(),
             generation=self.generation,
@@ -165,19 +191,22 @@ class Display:
         self.check()
 
     def capture(self):
+        import desktop
+
         while True:
             self.check()
-            if self.session.watching():
-                break
+            with self.session.lock:
+                if not getattr(self.session, "owner", None) and self.session.watching():
+                    self.epoch = self.session.epoch
+                    capture = self.session.exchange(dict(op="capture"))
+                    break
             self.stop.wait(0.2)
-        self.epoch = self.session.epoch
-        image = self.session.exchange(dict(op="capture"))["image"]
+        image = capture["image"]
         with Image.open(io.BytesIO(base64.b64decode(image, validate=True))) as im:
             if im.size != launch.SIZE:
                 raise RuntimeError("Unexpected display size.")
             self.last = im.convert("RGB")
-        from desktop import preview
-        frame = preview(self.last,1) if self.compact else self.last
+        frame = desktop.preview(self.last, 1) if self.compact else self.last
         self.sizes = [frame.size]
         return frame
 
@@ -187,6 +216,8 @@ class Display:
     def submit(self, cmd):
         with self.session.lock:
             self.check()
+            if getattr(self.session, "owner", None):
+                raise ValueError("Operator has control. Wait for release and request a fresh view.")
             if not self.session.watching() or self.seen != self.session.epoch:
                 raise ValueError("Viewer paused or changed. Request a fresh view.")
             return self.session.exchange(cmd)
@@ -210,7 +241,9 @@ class Layer:
     def clear(self):
         if self.marks and not self.display.session.closed:
             try:
-                self.display.session.exchange({"op": "reset"})
+                with self.display.session.lock:
+                    if not getattr(self.display.session, "owner", None):
+                        self.display.session.exchange({"op": "reset"})
             except (ValueError, RuntimeError):
                 pass
         self.marks = []

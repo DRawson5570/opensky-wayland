@@ -66,7 +66,7 @@ subprocess.run(['/usr/bin/true'],check=True)
 try: subprocess.run(['/usr/bin/false'])
 except PermissionError: pass
 else: raise AssertionError('unexpected execution')"""
-        subprocess.run([sys.executable, "-B", "-c", code], check=True)
+        subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).parent, check=True)
 
     @unittest.skipUnless(
         os.getenv("OPENSKY_GUEST_TEST") == "1", "optional installed desktop dependencies"
