@@ -54,7 +54,7 @@ All timers default to **None** on both desktop types. Use **Stop** when finished
 | Observation expiry | Requires a new observation after the chosen interval. Inputs do not reset its age. |
 | Idle disconnect | Ends an established agent connection after inactivity. |
 | Session duration | Caps the connection or task even when active. Leaves the desktop and apps running. |
-| Fresh look for each input | On by default for shared desktops and off for private ones. Review still asks about every action. Significant changes to the image or a transfer of control still invalidate stale input. |
+| Fresh look for each input | Off by default on both desktop types. Enable it if you want to restrict each observation to one input. Review still asks about every action. Significant changes to the image or a transfer of control still invalidate stale input. |
 | Screenshot resolution | Automatic, small or high. A single `look small` or `look high` overrides the default for that observation. |
 | Coordinate grid | Off by default. Add `grid` or `clean` to a look command to override once. The overlay is only in the returned image. |
 | Pause after input | Wait between 0 and 2000 ms for the app to respond. The default is 550 ms. |
@@ -94,7 +94,7 @@ While you have control, OpenSky blocks new model input. Select **Return control*
 
 **Temporary files** belong to the private display. Its `/tmp` is separate from the host’s `/tmp` and disappears when that display stops. Use the same home subfolder on both sides when Home directory access is enabled. With a private home, use `/home/crew/Files` or a selected folder instead.
 
-By default, a connected agent can send consecutive inputs on a private desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change or a change of control requires a new look. Private desktop observations and connections have no age or inactivity limit by default. Stop the task or end the desktop explicitly when finished. Review still asks for each approval. Shared desktop input requires a new observation by default. New marks require a fresh observation in all cases.
+By default, a connected agent can send consecutive inputs on either desktop after one `look` or `read`. The app compares the current display with that original observation before each input. A significant change or a change of control requires a new look. Private desktop observations and connections have no age or inactivity limit by default. Stop the task or end the desktop explicitly when finished. Review still asks for each approval.
 
 Choose the narrowest access that fits your task. Single app mode limits available executables but cannot constrain every feature, file operation or macro inside an allowed application. The display has its own windows, mouse, keyboard and clipboard. It cannot import existing windows. Apps that require a personal desktop service, a specific GPU or a different runtime may not work.
 
@@ -147,6 +147,19 @@ Replace the example IDs with the IDs your servers accept. The app appends `/chat
 Choose **Local agent**, select a mode and monitor, and click **Pair local agent**. Have the agent read [SKILL.md](skills/opensky-wayland/SKILL.md), also installed at `~/.local/share/opensky-wayland/SKILL.md`. The agent runs `~/.local/bin/opensky-wayland-agent start` from its own shell. Check the process and PID in the app before approving. Pair a persistent process that owns the agent's shell commands. The agent can run its model remotely, but the CLI runs on the desktop.
 
 A pairing lasts one task. A pairing stays open until the agent exits, disconnects, reaches a configured limit or you stop it. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
+
+## Click feedback and close-ups
+
+A click, double-click or right-click reports `visual_change` after the configured input delay. `changed` means the new picture differs near the click or across the display. `unchanged` means no clear difference was detected. `unknown` means the check was unavailable. An animation can change the picture, and a successful action can be invisible. Check the expected result before repeating an action. A refused input returns an error and stops a shell chain joined by `&&`. Check focus before sending text or shortcuts.
+
+For fine targets in a paired console, try this sequence. Run each command separately using the same client.
+
+1. Request `look small grid` and inspect the preview.
+2. Request `detail 100 80 200 100` to see a rectangle starting at (100, 80) in that preview. Stay inside one monitor. The close-up comes from the full capture behind the preview and fits within 960 × 540 pixels.
+3. When the response includes an `input` hint, use `detail click X Y`, `detail right X Y` or `detail double X Y`. Measure X and Y inside the returned image, starting at its own top left. The app maps the point back to the correct display. A plain click is rejected while a close-up is active.
+4. After a close-up click, ordinary inputs use the original overview again. You can continue while it remains valid. In Observe or Annotate mode, or with older clients that lack the input hint, the crop is read-only.
+
+After two nearby clicks of the same kind with no visible change, the next ordinary or small view automatically magnifies that area if it still looks unchanged. The response includes `automatic: true` and `quality: detail`. A direct model gets a close-up with instructions in its next observation. No extra click is sent. Use `look high` in the console to skip the close-up. A new full view cancels the old crop. Review approvals, control handoffs and checks for a changed screen still apply.
 
 ## Optional Telegram pairing with Hermes
 

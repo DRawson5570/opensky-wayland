@@ -57,14 +57,13 @@ class FollowUp(unittest.TestCase):
         self.assertEqual(self.screen.inputs, ["click", "type", "key"])
         self.assertEqual(self.c.when, before)
 
-    def test_shared_still_consumes_frame(self):
+    def test_shared_reuses_stable_frame(self):
         self.screen.private = False
         self.c.options = preferences.defaults(False)
         self.send("look")
         self.send("click", "60", "45")
-        with self.assertRaises(ValueError):
-            self.send("key", "Tab")
-        self.assertEqual(self.screen.inputs, ["click"])
+        self.send("key", "Tab")
+        self.assertEqual(self.screen.inputs, ["click", "key"])
 
     def test_changed_region_invalidates_followup(self):
         self.send("look")

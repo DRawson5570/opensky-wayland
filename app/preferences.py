@@ -68,7 +68,7 @@ class Options:
     expiry: int = 0
     idle: int = 0
     duration: int = 0
-    fresh: bool = True
+    fresh: bool = False
     quality: str = "auto"
     grid: bool = False
     delay: int = 550
@@ -81,7 +81,7 @@ class Options:
 
 
 def defaults(private):
-    return Options(fresh=not private)
+    return Options()
 
 
 def load():

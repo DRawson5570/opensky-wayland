@@ -3,6 +3,7 @@
 import json
 import time
 import preferences
+import targeting
 import pixel_grid
 
 import gi
@@ -143,8 +144,11 @@ class Controller:
         self.input_only = False
         self.options = getattr(desktop, "options", preferences.defaults(getattr(desktop, "private", False)))
         self.count = 0
+        self.zoom = self.miss = None
+        self.feedback = {}
 
     def observe(self, quality=None):
+        self.zoom = None
         if quality not in (None, "small", "high"):
             raise ValueError("Choose look small or look high.")
         self.desktop.compact = (quality or self.options.quality) == "small"
@@ -156,7 +160,16 @@ class Controller:
         self.when = time.monotonic()
         return self.frame
 
-    def act(self, a):
+    def act(self, a, *, detail=False):
+        self.feedback = {}
+        if detail != (self.zoom is not None):
+            raise ValueError("Use detail click X Y on the current close-up, or look again for full coordinates.")
+        zoom = self.zoom
+        if zoom:
+            validate(a, zoom.image.size)
+            a = zoom.translate(a)
+            self.zoom = None
+        previous, self.miss = self.miss, None
         drawing = a.get("op") in ink.OPS
         if self.mode == "Annotate" and not drawing:
             raise ValueError("Annotate only allows on-screen drawing.")
@@ -168,7 +181,7 @@ class Controller:
             self.frame = None
             validate(a, (0, 0))
             return self.layer.apply(a, self.desktop)
-        if self.frame is None or (self.input_only and drawing):
+        if self.frame is None:
             raise ValueError("Request a fresh look before this action.")
         image, self.frame = self.frame, None
         validate(a, image.size)
@@ -183,7 +196,10 @@ class Controller:
             self.review(a, mark(preview, a, getattr(self.desktop, "sizes", None)))
             if self.options.expired(self.when):
                 return "Observation expired. No input sent. Look again."
-        if changed(image, self.desktop.capture(), a):
+        before = self.desktop.capture()
+        if zoom and tuple(self.desktop.sizes) != zoom.sizes:
+            return "Display dimensions changed. No input sent. Look again."
+        if changed(image, before, a):
             return "Screen changed. No input sent. Look again."
         if drawing:
             result = self.layer.apply(a, self.desktop)
@@ -193,16 +209,21 @@ class Controller:
         self.count += 1
         self.status(f"Step {self.count}  ·  {a['op']}")
         self.desktop.pause(self.options.delay / 1000)
-        if not self.options.fresh and not drawing:
-            # Keep the original frame, timestamp and control epoch. Local
-            # preflight captures must never count as a new model observation.
-            self.frame = image
+        if a["op"] in targeting.CLICKS:
+            targeting.feedback(self, a, before, previous)
+        if not self.options.fresh and self.feedback.get("visual_change") != "unknown":
+            # Keep the original age and authorization. A detail click returns
+            # input to the overview that supplied it, never the feedback frame.
+            if zoom:
+                self.desktop.compact = zoom.compact
+                self.desktop.sizes = list(zoom.overview_sizes)
+            self.frame = zoom.overview if zoom else image
             self.input_only = True
         return result
 
 
 def automate(controller, route, task, ask=models.ask):
-    history = []
+    history, attempts = [], []
     view = controller.mode == "Observe"
     normalized = route.coordinates == "normalized"
     coords = (
@@ -228,6 +249,9 @@ def automate(controller, route, task, ask=models.ask):
     for step in range(80):
         controller.status(f"{route.name} is looking  ·  Step {step + 1}")
         frame = controller.observe()
+        zoom = targeting.adaptive(controller)
+        if zoom:
+            frame = zoom.image
         prompt = (
             f"Task: {task}\nScreenshot size: {frame.width} x {frame.height} pixels."
             f"\nRecent actions, oldest first: {json.dumps(history[-12:])}"
@@ -237,6 +261,10 @@ def automate(controller, route, task, ask=models.ask):
             units = "0–1000" if normalized else "pixels"
             prompt += f" Grid in {units}. Cyan X, amber Y."
             shown = pixel_grid.overlay(frame, normalized=normalized)
+        if zoom:
+            prompt += ("\nAutomatic close-up after two clicks with no visible change. "
+                       "Use coordinates inside this image for click, double or right. "
+                       "Use wait to restore the full view. Never blindly retry a click.")
         action = ask(route, system, prompt, shown, controller.desktop.stop)
         controller.desktop.check()
         validate(action, (1001, 1001) if normalized else frame.size)
@@ -259,8 +287,11 @@ def automate(controller, route, task, ask=models.ask):
             controller.desktop.pause(1.5)
             result = "Waited"
         else:
-            result = controller.act(native)
+            result = controller.act(native, detail=zoom is not None)
+        attempts.append((action, result))
+        if op != "wait" and controller.feedback:
+            result = dict(result=result, **controller.feedback)
         history.append([action, result])
-        if len(history) >= 4 and all(h == history[-1] for h in history[-4:]) and op != "scroll":
+        if len(attempts) >= 4 and all(h == attempts[-1] for h in attempts[-4:]) and op != "scroll":
             raise RuntimeError("Stopped after four identical steps. Check the target window.")
     raise RuntimeError("Reached 80 steps. Check progress before continuing.")

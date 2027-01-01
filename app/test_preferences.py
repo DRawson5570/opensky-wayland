@@ -24,7 +24,7 @@ class Preferences(unittest.TestCase):
         for private in (True, False):
             o = prefs.resolve("test", private)
             self.assertEqual((o.duration, o.idle, o.lifetime, o.expiry), (0, 0, 0, 0))
-            self.assertEqual(o.fresh, not private)
+            self.assertFalse(o.fresh)
             d = StaticDisplay()
             prefs.apply(d, o)
             self.assertIsNone(d.deadline)

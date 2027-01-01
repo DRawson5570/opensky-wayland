@@ -5,6 +5,7 @@ import contextlib
 import fcntl
 import io
 import json
+import re
 import os
 import socket
 import stat
@@ -13,6 +14,7 @@ import tempfile
 import time
 import preferences
 import pixel_grid
+import targeting
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -89,6 +91,34 @@ def ocr(image, stop):
     return "\n".join(words)[:6000]
 
 
+def input_reply(c, action, *, detail=False):
+    result = c.act(action, detail=detail)
+    reply = {"result": result, **c.feedback}
+    # The CLI exits nonzero on "error", so a refused input stops a shell && chain.
+    if result != "Applied":
+        reply["error"] = result
+    if detail and result == "Applied":
+        reply["detail_active"] = False
+        if c.frame is not None:
+            reply["coordinates"] = "Original full view"
+    if c.frame is None:
+        reply["fresh_look_required"] = True
+    return reply
+
+
+def zoom_reply(c, zoom, grid=False):
+    image = zoom.image
+    result = dict(width=image.width, height=image.height, detail=list(zoom.rect),
+                  quality="detail", automatic=zoom.automatic, fresh_look_required=c.zoom is None)
+    if c.zoom:
+        result["input"] = "Use detail click X Y, detail right X Y or detail double X Y in this image. A new look cancels zoom."
+    if grid:
+        image = pixel_grid.overlay(image)
+        result["grid"] = {"units": "pixels", "step": 50, "labels": 100, "origin": [0, 0]}
+    result["png"] = models.picture(image)
+    return result
+
+
 def dispatch(c, request):
     if not isinstance(request, list) or not request or not all(isinstance(s, str) for s in request):
         raise ValueError("Expected one command.")
@@ -99,6 +129,8 @@ def dispatch(c, request):
             "actions": c.count,
             "observed": c.frame is not None,
             "fresh_look_after_input": c.options.fresh,
+            "interactive_detail": c.mode in ("Auto", "Review"),
+            "detail_active": c.zoom is not None,
             "default_grid": c.options.grid,
             "monitor": c.desktop.scope,
             **({"desktop":"Private","network":c.desktop.network,"workspace":c.desktop.workspace}
@@ -107,6 +139,13 @@ def dispatch(c, request):
         }
     if op in ink.OPS:
         return {"result": c.act(ink.parse(op, args))}
+    if op == "detail":
+        if len(args) == 3 and args[0] in targeting.CLICKS and all(re.fullmatch("[0-9]{1,5}", v) for v in args[1:]):
+            action = dict(op=args[0], x=int(args[1]), y=int(args[2]))
+            return input_reply(c, action, detail=True)
+        if len(args) != 4 or not all(re.fullmatch("[0-9]{1,5}", v) for v in args):
+            raise ValueError("Expected detail X Y WIDTH HEIGHT in preview pixels or detail click X Y.")
+        return zoom_reply(c, targeting.closeup(c, tuple(map(int, args))))
     grid = False
     if op == "look":
         grid = c.options.grid
@@ -114,8 +153,15 @@ def dispatch(c, request):
             grid = args.pop() == "grid"
     if (op == "look" and len(args) <= 1) or (op == "read" and not args):
         image = c.observe(args[0] if args else None)
+        if op == "read" or args == ["high"]:
+            c.miss = None
+        elif zoom := targeting.adaptive(c):
+            return zoom_reply(c, zoom, grid)
         result = dict(width=image.width, height=image.height)
         if op == "look":
+            result["quality"] = "small" if c.desktop.compact else "high"
+            if c.desktop.compact:
+                result["detail"] = "Use detail X Y WIDTH HEIGHT on one monitor. Follow the returned input instructions."
             if grid:
                 result["grid"] = {"units": "pixels", "step": 50, "labels": 100}
             result["png"] = models.picture(pixel_grid.overlay(image) if grid else image)
@@ -128,7 +174,8 @@ def dispatch(c, request):
         raise ValueError("Unknown command or wrong number of arguments.")
     if op not in ("type", "key"):
         args = [int(v) for v in args]
-    return {"result": c.act(dict(zip(COMMANDS[op].split(), args), op=op))}
+    action = dict(zip(COMMANDS[op].split(), args), op=op)
+    return input_reply(c, action)
 
 
 @contextlib.contextmanager

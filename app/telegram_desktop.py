@@ -12,7 +12,6 @@ import time
 import actions
 import bridge
 import ink
-import models
 import preferences
 import workspace
 
@@ -45,34 +44,6 @@ def relay_command():
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", host):
         raise ValueError("Expected one SSH host alias.")
     return host, [*SSH, host, f'/usr/bin/python3 -IBu "$HOME/{relay}"']
-
-
-def dispatch(controller, cmd):
-    if cmd[0] != "detail":
-        reply = bridge.dispatch(controller, cmd)
-        if cmd[0] == "look" and controller.desktop.compact:
-            reply["detail"] = "Use detail X Y WIDTH HEIGHT for small text, then look again."
-        return reply
-
-    # Crop only the previously observed image. Never use crop coordinates for input.
-    if len(cmd) != 5 or not all(re.fullmatch("[0-9]{1,5}", v) for v in cmd[1:]):
-        raise ValueError("Expected detail X Y WIDTH HEIGHT in preview pixels.")
-    if (controller.frame is None or controller.input_only or not controller.desktop.compact
-            or controller.options.expired(controller.when)):
-        raise ValueError("Request a fresh small preview before detail.")
-    x, y, width, height = map(int, cmd[1:])
-    w, h = controller.frame.size
-    if not width or not height or x + width > w or y + height > h:
-        raise ValueError("Keep the rectangle inside the preview.")
-    source = controller.desktop.last
-    crop = source.crop((
-        x * source.width // w, y * source.height // h,
-        ((x + width) * source.width + w - 1) // w,
-        ((y + height) * source.height + h - 1) // h,
-    ))
-    controller.frame = None
-    return dict(width=crop.width, height=crop.height, png=models.picture(crop),
-                detail=[x, y, width, height], fresh_look_required=True)
 
 
 class WatchedDisplay(workspace.Display):
@@ -195,7 +166,7 @@ class Connection:
             self.last = time.monotonic()
         if cmd != ["status"]:
             controller.desktop.check()
-        reply = dispatch(controller, cmd)
+        reply = bridge.dispatch(controller, cmd)
         with self.guard:
             if controller is not self.ctrl or self.session.closed or self.stop.is_set():
                 raise ValueError("Pairing ended.")

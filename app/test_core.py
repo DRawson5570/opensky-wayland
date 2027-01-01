@@ -75,9 +75,9 @@ class Actions(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge.dispatch(self.c, ["click", "570", "290"])
         self.assertIn("png", bridge.dispatch(self.c, ["look"]))
-        self.assertEqual(bridge.dispatch(self.c, ["click", "570", "290"]), {"result": "Applied"})
-        with self.assertRaises(ValueError):
-            bridge.dispatch(self.c, ["click", "570", "290"])
+        self.assertEqual(bridge.dispatch(self.c, ["click", "570", "290"]), {"result": "Applied", "visual_change": "changed"})
+        refused = bridge.dispatch(self.c, ["click", "570", "290"])
+        self.assertIn("No input sent", refused["error"])
         self.assertIn("Saved", bridge.dispatch(self.c, ["read"])["words"])
 
 
