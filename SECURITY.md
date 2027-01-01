@@ -20,7 +20,7 @@ The optional Telegram panel shares only its own private display. It contacts the
 
 The relay accepts the current user service's gateway process over a private Unix socket. The plugin binds the request to the Telegram user, chat, topic and Hermes session using gateway context. This assumes a trusted gateway, plugins and user account. A compromised gateway or other tools acting as your user can act independently of the panel.
 
-Minimizing Watch pauses new input. Closing Watch or disconnecting revokes the pairing. Use the **OpenSky Telegram** panel to stop its desktop independently of the main OpenSky app. Neither disconnecting nor closing Watch cancels programs already running. Save work and choose **Stop desktop** when done.
+Minimizing the viewer pauses new input. Closing the viewer or disconnecting revokes the pairing. Use the **OpenSky Telegram** panel to stop its desktop independently of the main OpenSky app. Neither disconnecting nor closing the viewer cancels programs already running. Save work and choose **Stop desktop** when done.
 
 ## Stop and recovery
 

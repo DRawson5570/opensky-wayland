@@ -20,7 +20,7 @@ MODE_HINTS = {
     "Review": "Each action needs your approval with Allow once.",
     "Observe": "Hermes can see the desktop but cannot interact with it.",
     "Annotate": "Hermes can see and draw on the desktop. Clicks and typing are disabled.",
-    "Auto": "Hermes can click, type and draw without asking again while Watch is visible.",
+    "Auto": "Hermes can click, type and draw without asking again while the viewer is visible.",
 }
 
 
@@ -36,7 +36,7 @@ class Panel(Gtk.ApplicationWindow):
         heading.set_hexpand(True)
         self.state = label("Private desktop stopped", "message")
         self.setup = button("Desktop settings…", self.configure, "primary")
-        self.watch_button = button("Watch", self.watch, "primary")
+        self.watch_button = button("Open viewer", self.watch, "primary")
         self.end_button = button("Stop desktop", self.confirm_end, "stop")
         self.relay = button("Connect Telegram", self.toggle)
         self.code = label("", "strong")
@@ -122,7 +122,7 @@ class Panel(Gtk.ApplicationWindow):
         self.pairing.set_visible(False)
         self.review_box.set_visible(False)
         self.tip.set_text(
-            "Keep Watch visible during access." if live else
+            "Keep the viewer visible during access." if live else
             "Choose a desktop, then ask Hermes in a Telegram DM to use OpenSky."
         )
         if live:
@@ -222,7 +222,7 @@ class Panel(Gtk.ApplicationWindow):
                 "Connect Telegram again. Your desktop stays open."
             )
         else:
-            self.tip.set_text("Keep Watch visible during access.")
+            self.tip.set_text("Keep the viewer visible during access.")
 
     def decide(self, mode):
         if not self.link:

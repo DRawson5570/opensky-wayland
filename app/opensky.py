@@ -172,10 +172,10 @@ class Palette(Gtk.ApplicationWindow):
         self.settings = button("Edit endpoints", self.edit_config)
         self.room = self.viewer = None
         self.create_room = button("Private desktop settings", self.configure)
-        self.watch = button("Watch", self.show_view)
+        self.watch = button("Open viewer", self.show_view)
         self.end = button("End private desktop", self.end_room)
         self.screen = row(self.create_room, self.watch, self.end)
-        self.live_watch = button("Watch private desktop", self.show_view)
+        self.live_watch = button("Open viewer", self.show_view)
         self.config = row(
             tabs,
             self.route_row,
@@ -398,7 +398,7 @@ class Palette(Gtk.ApplicationWindow):
         task = "" if self.chat else self.task.get_text().strip()
         if self.room:
             self.begin(f"{target or 'Agent'}  ·  {mode}  ·  Private desktop")
-            self.hint.set_text("Private desktop. Use Watch to resume supervised input.")
+            self.hint.set_text("Private desktop. Select Open viewer to resume supervised input.")
             self.live_watch.set_visible(True)
             self.ink = None
             background(self.work, self.cancel, target, mode, task, "Private", [])

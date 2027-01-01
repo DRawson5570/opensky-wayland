@@ -79,7 +79,7 @@ class WatchedDisplay(workspace.Display):
     def check(self):
         super().check()
         if not self.session.watching():
-            raise ValueError("Private viewer is paused. Wait for the owner to resume Watch.")
+            raise ValueError("Private viewer is paused. Wait for the owner to resume viewing.")
 
 
 class Connection:
@@ -138,7 +138,7 @@ class Connection:
                 self.reset("Pairing declined")
                 return
             if not self.session.watching():
-                self.reset("Restore Watch and request a new pairing.")
+                self.reset("Reopen the viewer and request a new pairing.")
                 return
             options = preferences.resolve("Hermes", True)
             desk = WatchedDisplay(self.session, threading.Event(), compact=True)
@@ -172,7 +172,7 @@ class Connection:
                 if cmd != ["start"]:
                     raise ValueError("Request pairing first.")
                 if not self.session.watching():
-                    raise ValueError("Open Watch on the desktop first.")
+                    raise ValueError("Open the viewer on the desktop first.")
                 suffix = obj.get("suffix", "")
                 if not isinstance(suffix, str) or not re.fullmatch(r"[0-9]{1,4}", suffix):
                     raise ValueError("Invalid Telegram identity.")

@@ -66,13 +66,13 @@ On Ubuntu 26.04 amd64 install the optional desktop dependencies before first use
 sudo apt install bubblewrap xvfb xauth xdotool x11-xserver-utils dbus-daemon gir1.2-gtk-3.0 openbox gedit gnome-calculator evince libreoffice-writer libreoffice-calc gnome-terminal libwebkit2gtk-4.1-0
 ```
 
-Presets are saved per configured endpoint and model, or separately for Local agent. Persistent files are under `~/.local/share/opensky-desktops/profiles/<profile>/OpenSky/Files`. Select **Watch** to reopen the viewer. Press F11 for full screen. End the desktop explicitly to close private apps. Closing OpenSky also ends the session.
+Presets are saved per configured endpoint and model, or separately for Local agent. Persistent files are under `~/.local/share/opensky-desktops/profiles/<profile>/OpenSky/Files`. Select **Open viewer** to show the private desktop in its own window. Selecting it again brings that same window forward. Press F11 for full screen. End the desktop explicitly to close private apps. Closing OpenSky also ends the session.
 
 ### Take over a private desktop
 
-Open **Watch** and click **Take over**. The button changes to **Return control**. Click inside the picture to type, send shortcuts, scroll, right-click or drag. The pointer follows the displayed image even after resizing. Press **F11** to enter or leave full screen. While the picture has keyboard focus, **Esc** and **Ctrl+W** go to the private desktop.
+Choose **Open viewer** and click **Take over**. The button changes to **Return control**. Click inside the picture to type, send shortcuts, scroll, right-click or drag. The pointer follows the displayed image even after resizing. Press **F11** to enter or leave full screen. While the picture has keyboard focus, **Esc** and **Ctrl+W** go to the private desktop.
 
-While you have control, OpenSky blocks new model input. Select **Return control** when you’re done. The model must observe the screen again before acting. Minimizing or closing Watch also releases manual control. The live viewer requirement and Telegram pairing rules still apply.
+While you have control, OpenSky blocks new model input. Select **Return control** when you’re done. The model must observe the screen again before acting. Minimizing or closing the viewer also releases manual control. The live viewer requirement and Telegram pairing rules still apply.
 
 ### Desktop settings
 
@@ -80,7 +80,7 @@ While you have control, OpenSky blocks new model input. Select **Return control*
 - **Full desktop** enables **More apps** and allows additional programs. The **Terminal** checkbox is a shortcut in this mode. Turning off the shortcut cannot prevent other full desktop apps from launching a shell.
 - **Private folder** persists files saved under `/home/crew/Files`. **Selected folders** also mounts up to 12 existing non-hidden home subdirectories under `/home/crew/Shared`. These are writable. **Home directory** requires Full desktop and exposes the account’s files, including hidden data. Changes affect the original files. Treat home access as granting the account’s privileges.
 - **Network access** shares the host network, including local services and the LAN, with all guest apps. The Browser shortcut uses a fresh private WebKit session. Disabling network access isolates the guest network. This setting has no effect on your model endpoint or external agent tools.
-- **Require live viewer** gates new model input on recent viewer frames. Closing the viewer pauses input. Minimizing or losing the feed also pauses input after a short delay. Reopen Watch to resume with a fresh observation. It cannot tell whether you are paying attention. Commands already submitted, other app activity, and independent agent tools can continue. End the desktop to stop its programs. Save first.
+- **Require live viewer** gates new model input on recent viewer frames. Closing the viewer pauses input. Minimizing or losing the feed also pauses input after a short delay. Reopen the viewer to resume with a fresh observation. It cannot tell whether you are paying attention. Commands already submitted, other app activity, and independent agent tools can continue. End the desktop to stop its programs. Save first.
 
 **Temporary files** belong to the private display. Its `/tmp` is separate from the host’s `/tmp` and disappears when that display stops. Use the same home subfolder on both sides when Home directory access is enabled. With a private home, use `/home/crew/Files` or a selected folder instead.
 
