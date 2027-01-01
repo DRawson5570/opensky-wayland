@@ -1,12 +1,22 @@
 # OpenSky Wayland
 
-**Let a vision model point things out on your Linux desktop, then help with the work.** OpenSky Wayland is a GTK app for GNOME. It uses the desktop portal for screen sharing and input, and draws click-through annotations over your apps. You choose the model and what it can do.
+**Give an AI agent its own Linux desktop, or let it work alongside you on yours.**
 
-![A scripted example highlights a wrong invoice line, writes the calculation on screen and corrects the total](docs/demo.gif)
+OpenSky Wayland lets AI agents use graphical apps on GNOME. An agent can read the screen, open apps, navigate menus, click, drag, scroll, type and use keyboard shortcuts. It can work across several apps, even when they have no automation API.
 
-[Watch the 15-second MP4](docs/demo.mp4) · [Agent skill](skills/opensky-wayland/SKILL.md) · [Security and privacy](SECURITY.md)
+For example, ask an agent to compare a PDF invoice with a spreadsheet, flag mismatched amounts and save a corrected copy. With a private desktop, you can keep using your own mouse and keyboard while the agent works.
 
-The demo uses a fictional invoice, scripted decisions and the real overlay on an isolated test display. The steps sidebar is part of the demonstration. Model performance depends on your endpoint.
+- **Give the agent a private desktop.** Choose one app, a set of apps or a full desktop. Decide which folders to share and whether apps can reach the network. Watch in a separate window, [take over](#take-over-a-private-desktop) to make a change, then return control.
+- **Work together on your screen.** Share one or two monitors. Ask the agent to explain a dialog, circle a field, write a note on screen or carry out the next steps. You can click through its drawings.
+- **Choose how much control to give.** [Review](#choose-how-much-control-to-give) each action before it happens, limit the agent to observing or drawing, or let it work under your supervision in Auto mode.
+
+Connect an [OpenAI-compatible vision model](#configure-a-model), [pair an existing agent](#use-an-existing-agent) through the local command line, or give [Hermes a private desktop through Telegram](#optional-telegram-pairing-with-hermes).
+
+![OpenSky highlights an invoice error, shows the calculation and edits the total](docs/demo.gif)
+
+This 15-second demo uses the real OpenSky overlay on a test display. The invoice is fictional, the actions are scripted and the steps sidebar was added for the demo.
+
+[Quick start](#quick-start) · [Private desktop setup](#private-desktop-settings) · [Watch the MP4](docs/demo.mp4) · [Agent skill](skills/opensky-wayland/SKILL.md) · [Security and privacy](SECURITY.md)
 
 ## Quick start
 
