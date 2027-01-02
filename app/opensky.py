@@ -3,6 +3,8 @@
 
 import json
 import hashlib
+import shlex
+import agent
 import private_settings
 import workspace
 import preferences
@@ -147,9 +149,14 @@ class Palette(Gtk.ApplicationWindow):
         self.mic.set_visible(bool(os.environ.get("OPENSKY_VOICE_PYTHON")))
         self.input.add_css_class("prompt")
         self.guide = label(
-            "Pair a local agent for this task. All tools under its approved process can see the shared screens. Check its model provider first.",
+            "Choose a profile for this agent’s files and settings. Use a separate controller and profile for each agent. All tools under the approved process share its access.",
             "muted",
         )
+        self.agent_picker = Gtk.DropDown(hexpand=True, enable_search=True)
+        self.agent_names = [None]
+        self.agent_row = row(self.agent_picker, button("New profile…", self.add_agent),
+                             button("Refresh profiles", self.reload_agents, icon="view-refresh-symbolic"))
+        self.agent_row.set_visible(False)
         self.destination = label("", "muted")
         self.policy = Gtk.DropDown.new_from_strings(MODES)
         self.policy.connect(
@@ -179,6 +186,7 @@ class Palette(Gtk.ApplicationWindow):
         self.config = row(
             tabs,
             self.route_row,
+            self.agent_row,
             self.destination,
             self.input,
             self.guide,
@@ -210,6 +218,7 @@ class Palette(Gtk.ApplicationWindow):
             "Restore OpenSky Wayland to stop, or end sharing from the GNOME panel.", "muted"
         )
         self.stop_button = button("Stop", self.stop, "stop")
+        self.hint.set_selectable(True)
         self.live = row(
             row(self.spinner, self.progress, self.stop_button),
             self.hint,
@@ -226,15 +235,55 @@ class Palette(Gtk.ApplicationWindow):
         self.refresh()
         self.task.grab_focus()
 
+    def selected_agent(self):
+        index = self.agent_picker.get_selected()
+        return self.agent_names[index] if index < len(self.agent_names) else None
+
+    def reload_agents(self, choose=None):
+        if self.room or self.cancel:
+            return
+        selected = choose or self.selected_agent()
+        names = preferences.agent_names()
+        if selected and selected not in names:
+            names.append(selected)
+        self.agent_names = [None, *names]
+        self.agent_picker.set_model(Gtk.StringList.new(["Default (unnamed)", *["Agent · " + n for n in names]]))
+        self.agent_picker.set_selected(self.agent_names.index(selected))
+
+    def add_agent(self):
+        dialog = Gtk.Dialog(title="New agent profile", transient_for=self, modal=True, destroy_with_parent=True)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Use profile", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        entry = Gtk.Entry(placeholder_text="Agent name", max_length=40, activates_default=True)
+        note = label("Reusing a name opens its existing files and settings. Each new task requires approval.", "muted")
+        content = row(entry, note, vertical=True)
+        content.add_css_class("body")
+        dialog.get_content_area().append(content)
+
+        def response(window, result):
+            if result == Gtk.ResponseType.OK:
+                try:
+                    self.reload_agents(preferences.register_agent(entry.get_text()))
+                except (ValueError, OSError) as exc:
+                    note.set_text(str(exc))
+                    return
+            window.destroy()
+
+        dialog.connect("response", response)
+        dialog.present()
+
     @staticmethod
-    def profile_key(route):
+    def profile_key(route, name=None):
         if route is None:
-            return "Agent"
+            return agent.profile_key(name)
         return hashlib.sha256(json.dumps([route.base_url,route.model,route.name]).encode()).hexdigest()[:24]
 
     def show_preferences(self):
         try:
             options={"Agent":"Local agent"}
+            for name in preferences.agent_names():
+                options[agent.profile_key(name)] = "Agent · " + name
             try:
                 routes=models.routes()
             except (ValueError,OSError):
@@ -247,8 +296,10 @@ class Palette(Gtk.ApplicationWindow):
             self.report(f"Cannot open settings. {exc}")
 
     def configure(self):
-        key=self.profile_key(None if self.chat else self.targets[self.picker.get_selected()])
+        key=self.profile_key(None if self.chat else self.targets[self.picker.get_selected()], self.selected_agent())
         self.dialog = private_settings.Settings(self, "OpenSky", self.room_ready, key)
+        if self.chat and self.selected_agent():
+            self.dialog.set_title(self.selected_agent() + " · Desktop settings")
         self.dialog.present()
 
     def room_ready(self, room):
@@ -264,6 +315,8 @@ class Palette(Gtk.ApplicationWindow):
             self.viewer = Viewer(
                 "OpenSky", self.room.generation, lambda _: setattr(self, "viewer", None)
             )
+            if self.chat and self.selected_agent():
+                self.viewer.set_title(self.selected_agent() + " · Private desktop")
         self.viewer.unminimize()
         self.viewer.present()
 
@@ -308,6 +361,9 @@ class Palette(Gtk.ApplicationWindow):
         for part in (self.input, self.route_row, self.destination, self.settings):
             part.set_visible(not self.chat)
         self.guide.set_visible(self.chat)
+        self.agent_row.set_visible(self.chat)
+        if self.chat:
+            self.reload_agents()
         self.go.set_label("Pair local agent" if self.chat else "Share screen & run")
         self.refresh()
 
@@ -325,6 +381,7 @@ class Palette(Gtk.ApplicationWindow):
         self.end.set_visible(private)
         for widget in (
             self.picker,
+            self.agent_row,
             self.prompt_tab,
             self.chat_tab,
             self.refresh_button,
@@ -394,31 +451,33 @@ class Palette(Gtk.ApplicationWindow):
         if self.cancel or not self.go.get_sensitive():
             return
         target = None if self.chat else self.targets[self.picker.get_selected()]
+        name = self.selected_agent() if self.chat else None
+        title = target or name or "Local agent"
         mode = MODES[self.policy.get_selected()]
         task = "" if self.chat else self.task.get_text().strip()
         if self.room:
-            self.begin(f"{target or 'Agent'}  ·  {mode}  ·  Private desktop")
+            self.begin(f"{title}  ·  {mode}  ·  Private desktop")
             self.hint.set_text("Private desktop. Select Open viewer to resume supervised input.")
             self.live_watch.set_visible(True)
             self.ink = None
-            background(self.work, self.cancel, target, mode, task, "Private", [])
+            background(self.work, self.cancel, target, mode, task, "Private", [], name)
             return
         scope = SCOPES[self.scope.get_selected()]
-        self.begin(f"{target or 'Agent'}  ·  {mode}  ·  {scope}")
+        self.begin(f"{title}  ·  {mode}  ·  {scope}")
         self.ink = ink.Layer(lambda: GLib.idle_add(self.update_ink))
         geometry = [m.get_geometry() for m in self.get_display().get_monitors()]
         layout = [(r.x, r.y) for r in geometry]
 
         def launch(handle):
             self.parent_handle = handle
-            background(self.work, self.cancel, target, mode, task, scope, layout)
+            background(self.work, self.cancel, target, mode, task, scope, layout, name)
 
         if self.parent_handle is None:
             desktop.export_parent(self, launch)
         else:
             launch(self.parent_handle)
 
-    def work(self, stop, target, mode, task, scope, layout):
+    def work(self, stop, target, mode, task, scope, layout, name=None):
         desk = None
         completed = False
         result = "Stopped."
@@ -428,7 +487,7 @@ class Palette(Gtk.ApplicationWindow):
                 self.ink = workspace.Layer(desk)
             else:
                 desk = desktop.Desktop(stop)
-            preferences.apply(desk, preferences.resolve(self.profile_key(target), scope == "Private"))
+            preferences.apply(desk, preferences.resolve(self.profile_key(target, name), scope == "Private"))
 
             def update(msg):
                 GLib.idle_add(self.progress.set_text, msg)
@@ -448,7 +507,7 @@ class Palette(Gtk.ApplicationWindow):
 
                 def pair(peer):
                     accepted = threading.Event()
-                    GLib.idle_add(self.request_pair, peer, accepted, mode, scope)
+                    GLib.idle_add(self.request_pair, peer, accepted, mode, scope, name)
                     for _ in range(900):
                         desk.check()
                         if accepted.wait(0.1):
@@ -456,7 +515,7 @@ class Palette(Gtk.ApplicationWindow):
                             return
                     raise RuntimeError("Pairing request expired.")
 
-                result = bridge.serve(controller, pair, lambda: GLib.idle_add(self.waiting))
+                result = bridge.serve(controller, pair, lambda: GLib.idle_add(self.waiting, name), name=name)
             else:
                 share()
                 result = actions.automate(controller, target, task)
@@ -484,15 +543,15 @@ class Palette(Gtk.ApplicationWindow):
             desk.check()
         desk.pause(0.7)
 
-    def waiting(self):
-        self.progress.set_text("Waiting for the local agent")
-        self.hint.set_text(
-            "Run opensky-wayland-agent start from the agent process within two minutes."
-        )
+    def waiting(self, name=None):
+        self.progress.set_text("Waiting for " + (name or "the local agent"))
+        flag = " --agent " + shlex.quote(name) if name else ""
+        self.hint.set_text("Run within two minutes from the agent process.\n"
+                           f"~/.local/bin/opensky-wayland-agent{flag} start")
 
-    def request_pair(self, peer, accepted, mode, scope):
+    def request_pair(self, peer, accepted, mode, scope, name=None):
         self.pair_event = accepted
-        self.progress.set_text(f"{peer}  ·  {mode}  ·  {scope}")
+        self.progress.set_text(f"{name or 'Local agent'}  ·  {peer}  ·  {mode}  ·  {scope}")
         self.hint.set_text(
             "Check the process and PID. Allow only a request you just initiated. This includes its child processes."
         )

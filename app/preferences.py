@@ -1,8 +1,10 @@
 """Owner settings. Each connection takes an immutable snapshot."""
 
 from dataclasses import dataclass, replace
+import fcntl
 import json, os, tempfile, time
 from pathlib import Path
+import agent
 
 PATH = Path.home() / ".config/opensky-wayland/preferences.json"
 ON = {False: "Off", True: "On"}
@@ -120,6 +122,54 @@ def save(data):
         os.replace(out.name, PATH)
     finally:
         Path(out.name).unlink(missing_ok=True)
+
+
+def register_agent(name):
+    """One file per name, so two controllers can add different profiles at once."""
+    name = agent.normalize(name)
+    folder = PATH.parent / "agents"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as out:
+        json.dump(name, out)
+    os.replace(out.name, folder / (agent.profile_key(name) + ".json"))
+    return name
+
+
+def agent_names():
+    names = []
+    for path in (PATH.parent / "agents").glob("Agent*.json"):
+        try:
+            name = json.loads(path.read_text())
+            if isinstance(name, str) and path.stem == agent.profile_key(name):
+                names.append(agent.normalize(name))
+        except (ValueError, OSError):
+            continue
+    return sorted(names, key=lambda n: (n.casefold(), n))
+
+
+def save_changes(original, edited):
+    """Merge only changed settings, preserving saves from other open controllers."""
+    PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with PATH.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = load()
+        for key in original.keys() | edited.keys():
+            for scope in ("private", "shared"):
+                before = original.get(key, {}).get(scope, {})
+                after = edited.get(key, {}).get(scope, {})
+                if before == after:
+                    continue
+                dest = data.setdefault(key, {}).setdefault(scope, {})
+                for field in before.keys() | after.keys():
+                    if field not in after:
+                        dest.pop(field, None)
+                    elif before.get(field) != after[field]:
+                        dest[field] = after[field]
+                if not dest:
+                    del data[key][scope]
+                if not data[key]:
+                    del data[key]
+        save(data)
 
 
 def apply(desk, options):

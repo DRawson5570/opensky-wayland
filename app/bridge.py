@@ -1,4 +1,4 @@
-"""One supervised local agent. No network listeners, remote commands or stored pairing."""
+"""One supervised pairing per local profile. No network listeners or saved grants."""
 
 import base64
 import contextlib
@@ -186,7 +186,10 @@ def listener(root):
         raise PermissionError("A private runtime directory is required.")
     path = root / "agent.sock"
     with (root / "lock").open("a") as lock, socket.socket(socket.AF_UNIX) as server:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("This agent profile is already in use. Choose another profile or end its pairing.") from None
         path.unlink(missing_ok=True)
         server.bind(str(path))
         try:
@@ -208,11 +211,11 @@ def peer_alive(peer):
         return False
 
 
-def serve(c, pair, ready):
+def serve(c, pair, ready, *, name=None):
     """Pair before starting the portal. Each subsequent command rechecks the caller."""
     peer = None
     deadline = time.monotonic() + 120
-    root = directory()
+    root = directory(name)
     with listener(root) as server, tempfile.TemporaryDirectory(dir=root) as workspace:
         image = Path(workspace) / "view.png"
         ready()
@@ -248,6 +251,8 @@ def serve(c, pair, ready):
                     else:
                         reply = dispatch(c, args)
                     c.desktop.check()
+                    if name is not None and args[:1] in (["status"], ["start"]):
+                        reply["agent"] = name
                     if "png" in reply:
                         with tempfile.NamedTemporaryFile(dir=workspace, delete=False) as tmp:
                             tmp.write(base64.b64decode(reply.pop("png"), validate=True))

@@ -1,5 +1,6 @@
 """Global and per-model desktop preferences."""
 
+from copy import deepcopy
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -32,6 +33,7 @@ class Preferences(Gtk.Window):
             default_height=724,
         )
         self.data = prefs.load()
+        self.original = deepcopy(self.data)
         self.targets = ["*", *models]
         self.target = Gtk.DropDown.new_from_strings(["Global defaults", *models.values()])
         self.private = Gtk.ToggleButton(label="Private desktop", active=True, hexpand=True)
@@ -154,8 +156,8 @@ class Preferences(Gtk.Window):
             if any(sections.values())
         }
         try:
-            prefs.save(data)
-        except OSError as exc:
+            prefs.save_changes(self.original, data)
+        except (OSError, ValueError) as exc:
             self.note.set_text(f"Cannot save settings. {exc}")
             return
         self.close()

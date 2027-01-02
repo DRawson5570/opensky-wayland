@@ -37,7 +37,7 @@ Run the installer as your desktop user. It checks Ubuntu packages and uses sudo 
 
 ### Run another controller
 
-Choose **New controller** in the title bar or launcher menu, or run `~/.local/bin/opensky-wayland --new`. Each additional controller starts idle and requests its own GNOME permission for personal screen sharing. Use separate model profiles for simultaneous private desktops. The same profile cannot own two displays, and only one local agent pairing can hold the local CLI socket at a time.
+Choose **New controller** in the title bar or launcher menu, or run `~/.local/bin/opensky-wayland --new`. Each additional controller starts idle and requests its own GNOME permission for personal screen sharing. For simultaneous private desktops, choose a different model or [local agent profile](#use-an-existing-agent) in each window. Each local profile supports one pairing and one private desktop at a time.
 
 Use **Stop** or **Escape** in the window handling the task. The launcher’s Stop action targets the main window. Closing an extra controller ends only its own local desktop. Save any work first. The Telegram panel runs independently.
 
@@ -64,7 +64,7 @@ All timers default to **None** on both desktop types. Use **Stop** when finished
 
 Connection settings apply at the next connection. Desktop lifetime, viewer defaults and refresh settings apply to new displays. Pairing timeouts, cancellation, authorization and checks for a live viewer operate independently of these preferences.
 
-OpenSky saves preferences in `~/.config/opensky-wayland/preferences.json`. A model profile is identified by endpoint, model and name. Local agent has its own settings. Automatic resolution uses the original capture size.
+OpenSky saves preferences in `~/.config/opensky-wayland/preferences.json`. A model profile is identified by endpoint, model and name. Each named local agent has separate shared and private settings. The original local settings apply to **Default (unnamed)**. Automatic resolution uses the original capture size.
 
 ## Private desktop settings
 
@@ -76,7 +76,7 @@ On Ubuntu 26.04 amd64 install the optional desktop dependencies before first use
 sudo apt install bubblewrap xvfb xauth xdotool x11-xserver-utils dbus-daemon gir1.2-gtk-3.0 openbox gedit gnome-calculator evince libreoffice-writer libreoffice-calc gnome-terminal libwebkit2gtk-4.1-0
 ```
 
-Presets are saved per configured endpoint and model, or separately for Local agent. Persistent files are under `~/.local/share/opensky-desktops/profiles/<profile>/OpenSky/Files`. Select **Open viewer** to show the private desktop in its own window. Selecting it again brings that same window forward. Press F11 for full screen. End the desktop explicitly to close private apps. Closing OpenSky also ends the session.
+Each model and local agent profile has its own presets and persistent files under `~/.local/share/opensky-desktops/profiles/<profile>/OpenSky/Files`. The default local profile uses `Agent`. Named profiles use generated folder IDs. Select **Open viewer** to show the private desktop in its own window. Selecting it again brings that same window forward. Press F11 for full screen. Ending a desktop or closing its controller closes its apps. Its saved files remain available next time.
 
 ### Take over a private desktop
 
@@ -144,7 +144,21 @@ Replace the example IDs with the IDs your servers accept. The app appends `/chat
 
 ## Use an existing agent
 
-Choose **Local agent**, select a mode and monitor, and click **Pair local agent**. Have the agent read [SKILL.md](skills/opensky-wayland/SKILL.md), also installed at `~/.local/share/opensky-wayland/SKILL.md`. The agent runs `~/.local/bin/opensky-wayland-agent start` from its own shell. Check the process and PID in the app before approving. Pair a persistent process that owns the agent's shell commands. The agent can run its model remotely, but the CLI runs on the desktop.
+1. Choose **Local agent**. Keep **Default (unnamed)** for an existing setup, or click **New profile…** and enter a name such as `Evening Star`. Names are case-sensitive. Use the refresh button to load profiles created in another window.
+2. Choose the mode. For a separate desktop, open **Private desktop settings**, choose the permissions, click **Start & watch**, then **Pair in private desktop**. For your own screen, choose a monitor and click **Pair local agent**.
+3. Have the agent read [SKILL.md](skills/opensky-wayland/SKILL.md), installed at `~/.local/share/opensky-wayland/SKILL.md`. Ask it to run the command shown in the waiting window from its own shell. Verify the profile, program, PID, scope and mode before approving. Choose a persistent process dedicated to that agent. The model may run remotely, but the CLI runs on the desktop host.
+4. For another agent, open **New controller**, select a different profile and repeat. Each pairing has its own local socket, approval, latest screenshot and Stop control.
+
+For a named profile, include the same name on **every** command. For example, the agent runs these commands one at a time.
+
+```sh
+~/.local/bin/opensky-wayland-agent --agent 'Evening Star' start
+~/.local/bin/opensky-wayland-agent --agent 'Evening Star' status
+~/.local/bin/opensky-wayland-agent --agent 'Evening Star' look small
+~/.local/bin/opensky-wayland-agent --agent 'Evening Star' finish
+```
+
+For the unnamed profile the original `opensky-wayland-agent start` still works. If the immediate parent is a temporary shell, append the persistent process ID after `start`. Sharing a profile name reuses its stored files and settings. It never substitutes for approval.
 
 A pairing lasts one task. A pairing stays open until the agent exits, disconnects, reaches a configured limit or you stop it. The CLI supports image and OCR observations. No network listener, startup service or permanent agent grant is installed.
 

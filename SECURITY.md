@@ -22,6 +22,10 @@ The relay accepts the current user service's gateway process over a private Unix
 
 Minimizing the viewer pauses new input. Closing the viewer or disconnecting revokes the pairing. Use the **OpenSky Telegram** panel to stop its desktop independently of the main OpenSky app. Neither disconnecting nor closing the viewer cancels programs already running. Save work and choose **Stop desktop** when done.
 
+## Local agent profiles
+
+Each local profile has its own socket and temporary screenshot directory. Names and profile settings persist across restarts. A name selects stored files and preferences. Approval still binds to a running process for one task. Verify the program and PID every time. Avoid pairing a shared process that owns multiple agents. Different profiles run under the same Linux account, and any home or shared folders you expose can overlap.
+
 ## Stop and recovery
 
 Restore the window and press **Stop** or **Escape**, or end sharing from GNOME's panel. The launcher also has a Stop action. Cancellation prevents subsequent input. An already submitted network request can still complete. Stopping cannot reverse earlier actions. Review anything changed by an interrupted task before resuming.

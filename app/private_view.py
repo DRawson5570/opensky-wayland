@@ -139,6 +139,7 @@ class Viewer(Gtk.Window):
         self.bar = bar = Gtk.HeaderBar()
         title = Gtk.Label(label=self.get_title())
         title.add_css_class("title")
+        self.connect("notify::title", lambda window, _: title.set_text(window.get_title()))
         bar.set_title_widget(title)
         self.badge = badge = Gtk.Label(label="Watching", valign=Gtk.Align.CENTER)
         badge.add_css_class("view-badge")
